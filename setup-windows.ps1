@@ -83,6 +83,17 @@ function Invoke-LinkAssets {
     $target = Join-Path $ConfigDir $f
     if (-not (Test-Path $target)) { Copy-Item (Join-Path $Repo "config\$f") $target; Write-Step "  copied $f" }
   }
+
+  Write-Step "Copying themes (tui)..."
+  $themesSrc = Join-Path $Repo "config\themes"
+  if (Test-Path $themesSrc) {
+    $themesDst = Join-Path $ConfigDir "themes"
+    New-Item -ItemType Directory -Force -Path $themesDst | Out-Null
+    Get-ChildItem -Path $themesSrc -Filter "*.json" | ForEach-Object {
+      Copy-Item $_.FullName (Join-Path $themesDst $_.Name) -Force
+      Write-Step "  copied themes/$($_.Name)"
+    }
+  }
 }
 
 # --- render opencode.json ----------------------------------------------------
