@@ -24,7 +24,7 @@
     "open-design": {
       "type": "local",
       "command": [
-        "node",
+        "{{NODE_BIN}}",
         "{{OPEN_DESIGN_DIR}}/apps/daemon/dist/cli.js",
         "mcp",
         "--daemon-url",
@@ -77,10 +77,7 @@
     "rea": {
       "type": "local",
       "command": [
-        "npx",
-        "-y",
-        "rea-agents@6.4.0",
-        "mcp"
+        "{{REA_MCP_BIN}}"
       ],
       "enabled": true,
       "environment": {
@@ -88,10 +85,18 @@
         "JAVA_HOME": "{{REA_JAVA_HOME}}"
       }
     },
+    "rust-anything": {
+      "type": "local",
+      "command": [
+        "rust-anything",
+        "mcp"
+      ],
+      "enabled": true
+    },
     "web-search": {
       "type": "local",
       "command": [
-        "node",
+        "{{NODE_BIN}}",
         "{{WEB_SEARCH_MCP_DIR}}/dist/index.js"
       ],
       "enabled": true

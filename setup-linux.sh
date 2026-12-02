@@ -189,6 +189,18 @@ obscura_install() {
   esac
 }
 
+# --- user bin wrappers ------------------------------------------------------
+# rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
+# open-design-daemon: launcher used by the systemd user unit below.
+install_bins() {
+  mkdir -p "$HOME/.local/bin"
+  for bin in rea-mcp open-design-daemon; do
+    [ -f "$REPO/shell/bin/$bin" ] || continue
+    install -m 0755 "$REPO/shell/bin/$bin" "$HOME/.local/bin/$bin"
+    log "  ~/.local/bin/$bin"
+  done
+}
+
 # --- open-design clone + daemon --------------------------------------------
 open_design() {
   if [ ! -d "$REPO/open-design/apps/daemon" ]; then
@@ -200,6 +212,24 @@ open_design() {
     (cd "$REPO/open-design" && pnpm install && pnpm --filter @open-design/daemon run build)
   else
     log "open-design daemon already built."
+  fi
+
+  install_bins
+  if [ -f "$REPO/shell/systemd/open-design-daemon.service" ] \
+     && command -v systemctl >/dev/null 2>&1 \
+     && systemctl --user show-environment >/dev/null 2>&1; then
+    mkdir -p "$HOME/.config/systemd/user"
+    sed "s|%h/Koding/opencode-dotfile|$REPO|g" \
+      "$REPO/shell/systemd/open-design-daemon.service" \
+      > "$HOME/.config/systemd/user/open-design-daemon.service"
+    systemctl --user daemon-reload
+    if systemctl --user enable --now open-design-daemon.service >/dev/null 2>&1; then
+      log "open-design daemon: systemd user service aktif (port 34215)"
+    else
+      warn "open-design daemon: gagal enable service — jalankan ~/.local/bin/open-design-daemon manual"
+    fi
+  else
+    warn "systemd user tidak tersedia — jalankan daemon manual: ~/.local/bin/open-design-daemon"
   fi
 }
 

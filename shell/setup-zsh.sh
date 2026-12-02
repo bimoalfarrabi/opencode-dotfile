@@ -91,11 +91,13 @@ fi
 # --- 4. browser handler WSL (Lerd GUI "Open web project" -> Brave Windows) ---
 # WSL tanpa DE: xdg-open tidak punya handler, jadi klik Open di Lerd GUI tidak
 # terjadi apa-apa. Pasang wrapper + BROWSER (interaktif & portal flatpak).
-log "Memasang browser handler (WSL -> Brave Windows) ..."
+log "Memasang wrapper shell ..."
 mkdir -p "$HOME/.local/bin"
-cp "$REPO/shell/bin/lerd-browser" "$HOME/.local/bin/lerd-browser"
-chmod +x "$HOME/.local/bin/lerd-browser"
-log "  ~/.local/bin/lerd-browser (handler \$BROWSER)"
+for bin in lerd-browser rea-mcp open-design-daemon; do
+  [ -f "$REPO/shell/bin/$bin" ] || continue
+  install -m 0755 "$REPO/shell/bin/$bin" "$HOME/.local/bin/$bin"
+  log "  ~/.local/bin/$bin"
+done
 
 mkdir -p "$HOME/.local/share/applications" "$HOME/.config"
 sed "s|__HOME__|$HOME|g" "$REPO/shell/applications/lerd-browser.desktop" > "$HOME/.local/share/applications/lerd-browser.desktop"

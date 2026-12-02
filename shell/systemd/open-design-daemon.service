@@ -1,0 +1,17 @@
+[Unit]
+Description=OpenDesign local daemon
+Documentation=file://%h/Koding/opencode-dotfile/open-design
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Koding/opencode-dotfile/open-design
+Environment=OPEN_DESIGN_DIR=%h/Koding/opencode-dotfile/open-design
+ExecStart=%h/.local/bin/open-design-daemon
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+SyslogIdentifier=open-design-daemon
+
+[Install]
+WantedBy=default.target

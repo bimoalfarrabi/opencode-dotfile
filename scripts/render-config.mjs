@@ -8,6 +8,8 @@
  * Path tokens substituted:
  *   {{OPEN_DESIGN_DIR}}  -> absolute path to the open-design repo (open-design/skills,
  *                           design-systems, apps/daemon MCP server)
+ *   {{NODE_BIN}}         -> Node executable (nvm default when available)
+ *   {{REA_MCP_BIN}}      -> rea MCP wrapper (~/.local/bin/rea-mcp[.cmd])
  *   {{AGENTS_SKILLS}}    -> agents skills dir
  *   {{HEADROOM_BIN}}     -> headroom binary path (MCP server; disabled by default)
  *   {{OBSCURA_BIN}}      -> obscura binary path (MCP browser server; see docs/obscura.md)
@@ -31,6 +33,29 @@ const REPO = resolve(__dirname, "..");
 const HOME = process.env.HOME
   || process.env.USERPROFILE
   || process.env.HOMEDRIVE + process.env.HOMEPATH;
+
+// Node executable: prefer the nvm default alias so MCP servers spawned by the
+// agent do not inherit an older Node from the caller's PATH. Falls back to the
+// interpreter running this renderer (also covers Windows/nvm-windows).
+function resolveNodeBin() {
+  try {
+    const alias = readFileSync(join(HOME, ".nvm", "alias", "default"), "utf8").trim();
+    if (alias) {
+      const version = alias.startsWith("v") ? alias : `v${alias}`;
+      const candidate = process.platform === "win32"
+        ? join(HOME, ".nvm", "versions", "node", version, "node.exe")
+        : join(HOME, ".nvm", "versions", "node", version, "bin", "node");
+      if (existsSync(candidate)) return candidate;
+    }
+  } catch {
+    // no nvm, or unreadable alias — use the running interpreter
+  }
+  return process.execPath;
+}
+
+const NODE_BIN = process.env.NODE_BIN || resolveNodeBin();
+const REA_MCP_BIN = process.env.REA_MCP_BIN
+  || join(HOME, ".local", "bin", process.platform === "win32" ? "rea-mcp.cmd" : "rea-mcp");
 
 // open-design location: default to <repo>/open-design; override via env OPEN_DESIGN_DIR
 const OPEN_DESIGN_DIR = process.env.OPEN_DESIGN_DIR
@@ -100,6 +125,8 @@ const escapeJsonPath = (p) => p.replaceAll("\\", "\\\\");
 
 const rendered = template
   .replaceAll("{{OPEN_DESIGN_DIR}}", escapeJsonPath(OPEN_DESIGN_DIR))
+  .replaceAll("{{NODE_BIN}}", escapeJsonPath(NODE_BIN))
+  .replaceAll("{{REA_MCP_BIN}}", escapeJsonPath(REA_MCP_BIN))
   .replaceAll("{{AGENTS_SKILLS}}", escapeJsonPath(AGENTS_SKILLS))
   .replaceAll("{{HEADROOM_BIN}}", escapeJsonPath(HEADROOM_BIN))
   .replaceAll("{{OBSCURA_BIN}}", escapeJsonPath(OBSCURA_BIN))
@@ -116,6 +143,8 @@ writeFileSync(out, rendered);
 
 console.log(`Rendered config -> ${out}`);
 console.log(`  OPEN_DESIGN_DIR = ${OPEN_DESIGN_DIR}`);
+console.log(`  NODE_BIN        = ${NODE_BIN}`);
+console.log(`  REA_MCP_BIN     = ${REA_MCP_BIN}`);
 console.log(`  AGENTS_SKILLS   = ${AGENTS_SKILLS}`);
 console.log(`  HEADROOM_BIN    = ${HEADROOM_BIN}`);
 console.log(`  OBSCURA_BIN     = ${OBSCURA_BIN}`);
@@ -125,6 +154,9 @@ console.log(`  WEB_SEARCH_DIR  = ${WEB_SEARCH_MCP_DIR}`);
 console.log(`  OPENCODE_CONFIG = ${out}`);
 if (!existsSync(OPEN_DESIGN_DIR)) {
   console.warn(`WARN: OPEN_DESIGN_DIR does not exist: ${OPEN_DESIGN_DIR}`);
+}
+if (!existsSync(REA_MCP_BIN)) {
+  console.warn(`WARN: rea MCP wrapper not installed: ${REA_MCP_BIN} — run shell/setup-zsh.sh or copy shell/bin/rea-mcp`);
 }
 if (!existsSync(join(WEB_SEARCH_MCP_DIR, "dist", "index.js"))) {
   console.warn(`WARN: web-search MCP not built: ${join(WEB_SEARCH_MCP_DIR, "dist", "index.js")}`);

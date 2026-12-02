@@ -94,6 +94,12 @@ function Invoke-LinkAssets {
       Write-Step "  copied themes/$($_.Name)"
     }
   }
+
+  Write-Step "Copying bin wrappers..."
+  $binDir = Join-Path $HOME ".local\bin"
+  New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+  Copy-Item (Join-Path $Repo "shell\bin\rea-mcp.cmd") (Join-Path $binDir "rea-mcp.cmd") -Force
+  Write-Step "  ~/.local/bin/rea-mcp.cmd"
 }
 
 # --- render opencode.json ----------------------------------------------------
