@@ -32,14 +32,16 @@ Diadaptasi dari default shell CachyOS (tanpa oh-my-zsh):
   Catppuccin Mocha truecolor (path `#89b4fa`, WSL `#cba6f7`, git `#fab387`, prompt `#94e2d5`).
 - **Syntax highlighting Catppuccin Mocha** — peta lengkap `ZSH_HIGHLIGHT_STYLES`
   (builtin/command biru, string kuning, path hijau underline, error merah, komentar abu italic).
-- **Autosuggestion** `fg=#6c7086`; **history** 100k dengan substring-search
-  (`bindkey` ↑/↓), share antar sesi, ignore dups.
+- **Autosuggestion** `fg=#6c7086`.
+- **Riwayat shell: Atuin** (SQLite lokal) — **Ctrl-R** dan **↑/↓** diarahkan ke Atuin.
+  Setelan history zsh 100k (share antar sesi, ignore dups) tetap ada, tetapi pencarian
+  history memakai Atuin. Tanpa `atuin register/login`, history tetap lokal.
 - **Navigation**: `AUTO_CD`, `AUTO_PUSHD`, koreksi salah ketik.
 - **Fuzzy filesystem completion (fzf + fzf-tab, ala CachyOS)**: tekan **Tab** → picker
   fuzzy interaktif atas file/direktori **nyata** di filesystem — termasuk yang belum pernah
   dibuka (bukan saran dari history). `continuous-trigger '/'` membuat tiap `/` masuk ulang
-  fuzzy search (deep path). Bonus dari fzf: **Ctrl-T** (cari file), **Ctrl-R** (cari history),
-  **Alt-C** (cd fuzzy), **`**<Tab>`** (completion dari mana saja). Preview file via `cat`/`ls`.
+  fuzzy search (deep path). fzf: **Ctrl-T** (cari file), **Alt-C** (cd fuzzy),
+  **`**<Tab>`** (completion dari mana saja). Preview file via `cat`/`ls`.
   Catatan: `zstyle ':completion:*' menu no` (diwajibkan fzf-tab) menggantikan `menu select` lama.
 - **Plugin** (di-clone oleh `shell/setup-zsh.sh`):
   zsh-users/{completions,syntax-highlighting,autosuggestions,history-substring-search} +
@@ -54,14 +56,18 @@ Diadaptasi dari default shell CachyOS (tanpa oh-my-zsh):
 
 ## Kustomisasi PowerShell 7 (Windows)
 
-- **oh-my-posh** dengan tema `zen.toml` (baris pertama profile:
-  `oh-my-posh init pwsh --config 'E:\Koding\zen.toml' | Invoke-Expression`).
+- **oh-my-posh** dengan tema `zen.toml`; init dijaga idempoten
+  (`$global:__OhMyPoshInitialized`) supaya dot-source ulang profile tidak memicu
+  re-init dan warning PSReadLine 2.0 di PowerShell 5.1.
 - **Fuzzy completion (PSFzf, ala CachyOS)**: **Tab** = fuzzy picker atas file/direktori
-  nyata (termasuk yang belum pernah dibuka), **Ctrl-T** cari file, **Ctrl-R** cari history.
+  nyata (termasuk yang belum pernah dibuka), **Ctrl-T** cari file.
   Diaktifkan via `Import-Module PSFzf` + `Set-PsFzfOption -TabExpansion` di profile
   (nama switch `-TabExpansion`, bukan `-TabCompletion`). Butuh module **PSFzf**
   (`kelleyma49/PSFzf`) + binary **fzf** di Windows PATH. Blok `coreutils` di bawah
   meneruskan Tab ke PSReadLine, jadi handler Tab PSFzf tetap jalan.
+- **Riwayat shell: Atuin** (`atuin init powershell`) — **Ctrl-R** dan **↑/↓**
+  diarahkan ke Atuin (menggantikan Ctrl-R PSFzf). Data di `%USERPROFILE%\.atuin`;
+  sync antar-mesin opsional lewat `atuin register/login`.
 - **Bridge GNU coreutils** (blok `DO NOT MODIFY -- coreutils`): menulis ulang perintah
   coreutils (`ls`, `grep`, `cat`, dll) ke `.cmd`-equivalent saat mengetik
   (via override `PSConsoleHostReadLine` + analisis AST), supaya `ls --color=auto` dll

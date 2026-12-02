@@ -152,8 +152,11 @@ lokal, pencarian fuzzy (`Ctrl-R`), dan statistik. Sync antar-mesin bersifat
 user PATH.
 
 Binding default: **Ctrl-R** dan **Up Arrow** diarahkan ke Atuin. Ini menggantikan
-binding Ctrl-R milik fzf; `Ctrl-T` (file) dan `Alt-C` (cd) dari fzf tetap aktif.
-Kalau ingin mempertahankan Ctrl-R fzf, pakai `atuin init zsh --disable-ctrl-r`.
+binding Ctrl-R milik fzf/PSFzf; `Ctrl-T` (file) dan `Alt-C` (cd) dari fzf tetap
+aktif. Kalau ingin mempertahankan Ctrl-R fzf:
+`atuin init zsh --disable-ctrl-r` (zsh) atau
+`atuin init powershell --disable-ctrl-r` (PowerShell). Flag `--disable-up-arrow`
+juga tersedia di keduanya.
 
 Contoh:
 

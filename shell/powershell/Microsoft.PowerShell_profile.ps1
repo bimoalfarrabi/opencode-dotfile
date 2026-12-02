@@ -1,4 +1,8 @@
-oh-my-posh init pwsh --config 'E:\Koding\zen.toml' | Invoke-Expression
+# Init oh-my-posh sekali saja; dot-source ulang profile tidak memicu re-init.
+if (-not $global:__OhMyPoshInitialized) {
+    $global:__OhMyPoshInitialized = $true
+    oh-my-posh init pwsh --config 'E:\Koding\zen.toml' | Invoke-Expression
+}
 
 # ---- Fuzzy completion (PSFzf) — ala CachyOS ----
 # Tab = fuzzy picker atas file/direktori NYATA di filesystem (termasuk yang belum
@@ -222,6 +226,7 @@ if (Get-Command zoxide -ErrorAction SilentlyContinue) {
 }
 
 # ---- atuin (shell history) ----
+# Ctrl-R dan Up Arrow diarahkan ke Atuin (menggantikan Ctrl-R fzf/PSFzf).
 if (Get-Command atuin -ErrorAction SilentlyContinue) {
     Invoke-Expression (& { (atuin init powershell | Out-String) })
 }
