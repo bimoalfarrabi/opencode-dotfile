@@ -189,6 +189,43 @@ obscura_install() {
   esac
 }
 
+# --- zoxide (smart cd) -------------------------------------------------------
+# Prebuilt musl binary from GitHub releases; no sudo/apt needed. Installed to
+# ~/.local/bin (already on PATH via .zshrc). Pin with ZOXIDE_VERSION if needed.
+ZOXIDE_VERSION="${ZOXIDE_VERSION:-0.10.0}"
+
+zoxide_install() {
+  if command -v zoxide >/dev/null 2>&1 || [ -x "$HOME/.local/bin/zoxide" ]; then
+    log "zoxide already installed: $("$HOME/.local/bin/zoxide" --version 2>/dev/null || zoxide --version 2>/dev/null || echo '?')"
+    return 0
+  fi
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x86_64" ;;
+    aarch64|arm64) arch="aarch64" ;;
+    *) warn "zoxide: unsupported arch $(uname -m) — build from source: https://github.com/ajeetdsouza/zoxide"; return 0 ;;
+  esac
+
+  local asset="zoxide-${ZOXIDE_VERSION}-${arch}-unknown-linux-musl.tar.gz"
+  local url="https://github.com/ajeetdsouza/zoxide/releases/download/v${ZOXIDE_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading zoxide v${ZOXIDE_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "zoxide: download failed ($url)"
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  tar -xzf "$tmp/$asset" -C "$tmp"
+  mkdir -p "$HOME/.local/bin"
+  install -m 0755 "$tmp/zoxide" "$HOME/.local/bin/zoxide"
+  rm -rf "$tmp"
+  log "zoxide installed: $HOME/.local/bin/zoxide"
+}
+
 # --- user bin wrappers ------------------------------------------------------
 # rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
@@ -241,6 +278,7 @@ case "$MODE" in
     prereqs || true
     link_assets
     obscura_install
+    zoxide_install
     render
     open_design
     secrets || true

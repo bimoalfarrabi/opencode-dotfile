@@ -38,6 +38,7 @@ opencode-dotfiles/
 ├── docs/
 │   ├── windows-terminal.md     # kustomisasi Windows Terminal (Catppuccin Mocha) + cara migrasi
 │   ├── shell.md                # kustomisasi shell (zsh WSL + PowerShell 7) + cara migrasi
+│   ├── addons.md               # addon terminal (zoxide, ...)
 │   ├── obscura.md              # browser headless Rust untuk MCP: install, wiring, tool, batasan
 │   ├── omo-slim.md             # preset agent/model oh-my-opencode-slim: peran + cara ganti model
 │   └── update-2026-12-02.md    # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3

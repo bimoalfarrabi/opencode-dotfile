@@ -189,6 +189,25 @@ function Invoke-Obscura {
   }
 }
 
+# --- zoxide (smart cd) -------------------------------------------------------
+function Invoke-Zoxide {
+  if (Get-Command zoxide -ErrorAction SilentlyContinue) {
+    Write-Step "zoxide already installed: $((Get-Command zoxide).Source)"
+    return
+  }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warning "winget tidak tersedia — install zoxide manual: https://github.com/ajeetdsouza/zoxide"
+    return
+  }
+  Write-Step "Installing zoxide via winget..."
+  winget install --id ajeetdsouza.zoxide -e --accept-source-agreements --accept-package-agreements --silent
+  $zoxideLink = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+  if (Test-Path (Join-Path $zoxideLink "zoxide.exe")) {
+    if ($env:Path -notlike "*$zoxideLink*") { $env:Path = "$zoxideLink;$env:Path" }
+    Write-Step "zoxide installed: $(Join-Path $zoxideLink 'zoxide.exe')"
+  }
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -211,6 +230,7 @@ if ($Secrets) { Invoke-Secrets; exit 0 }
 Invoke-Prereqs
 Invoke-LinkAssets
 Invoke-Obscura
+Invoke-Zoxide
 Invoke-Render
 Invoke-OpenDesign
 Invoke-Secrets

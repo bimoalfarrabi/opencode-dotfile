@@ -199,3 +199,8 @@ export PATH="/home/viasco/.local/share/lerd/bin:$PATH"
 if ! pgrep -f "discord-ipc-bridge" > /dev/null; then
   ~/scripts/discord-ipc-bridge.sh &
 fi
+
+# ---- zoxide (smart cd) ----
+if command -v zoxide >/dev/null 2>&1; then
+  eval "$(zoxide init zsh)"
+fi
