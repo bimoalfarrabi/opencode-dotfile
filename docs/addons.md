@@ -66,3 +66,35 @@ Update-Module PSFzf
 
 Pintasan: `Ctrl+T` (file), `Ctrl+R` (history), `Alt+C` (cd), `**<Tab>`
 (fuzzy completion). `zi` dari zoxide memakai fzf untuk pemilihan interaktif.
+
+## ripgrep — pencarian teks rekursif
+
+[ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) mencari isi file secara
+rekursif dengan cepat, menghormati `.gitignore`, dan otomatis melewati binary.
+
+| Platform | Instalasi | Catatan |
+|----------|-----------|---------|
+| WSL/Linux | binary musl resmi `~/.local/bin/rg` (16.0.0) | completion zsh di `~/.local/share/zsh/site-functions/_rg`, man page di `~/.local/share/man/man1/rg.1` |
+| Windows | `winget install --id BurntSushi.ripgrep.MSVC -e` (16.0.0) | shim `%LOCALAPPDATA%\Microsoft\WinGet\Links\rg.exe` |
+
+`setup-linux.sh` mengunduh rilis resmi (pin `RIPGREP_VERSION`, default `16.0.0`);
+`setup-windows.ps1` memanggil winget.
+
+Contoh:
+
+```bash
+rg 'TODO' src/            # cari teks
+rg -F 'a.b(c)'            # literal, bukan regex
+rg -i 'error'             # case-insensitive
+rg -S 'kata'              # smart-case
+rg -g '*.php' 'foo'       # filter glob
+rg --hidden -uu 'foo'     # termasuk hidden/ignored
+```
+
+Update:
+
+```bash
+# WSL: unduh rilis baru, ganti ~/.local/bin/rg + completion/man
+# Windows:
+winget upgrade --id BurntSushi.ripgrep.MSVC
+```

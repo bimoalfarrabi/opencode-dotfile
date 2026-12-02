@@ -226,6 +226,48 @@ zoxide_install() {
   log "zoxide installed: $HOME/.local/bin/zoxide"
 }
 
+# --- ripgrep ----------------------------------------------------------------
+# Prebuilt musl binary + zsh completion + man page. No sudo/apt needed.
+RIPGREP_VERSION="${RIPGREP_VERSION:-16.0.0}"
+
+ripgrep_install() {
+  if command -v rg >/dev/null 2>&1 || [ -x "$HOME/.local/bin/rg" ]; then
+    log "ripgrep already installed: $("$HOME/.local/bin/rg" --version 2>/dev/null | head -1 || rg --version 2>/dev/null | head -1 || echo '?')"
+    return 0
+  fi
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x86_64" ;;
+    aarch64|arm64) arch="aarch64" ;;
+    *) warn "ripgrep: unsupported arch $(uname -m) — build from source: https://github.com/BurntSushi/ripgrep"; return 0 ;;
+  esac
+
+  local target="${arch}-unknown-linux-musl"
+  local asset="ripgrep-${RIPGREP_VERSION}-${target}.tar.gz"
+  local url="https://github.com/BurntSushi/ripgrep/releases/download/${RIPGREP_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading ripgrep v${RIPGREP_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "ripgrep: download failed ($url)"
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  tar -xzf "$tmp/$asset" -C "$tmp"
+  local root="$tmp/ripgrep-${RIPGREP_VERSION}-${target}"
+  mkdir -p "$HOME/.local/bin" \
+           "$HOME/.local/share/zsh/site-functions" \
+           "$HOME/.local/share/man/man1"
+  install -m 0755 "$root/rg" "$HOME/.local/bin/rg"
+  [ -f "$root/complete/_rg" ] && install -m 0644 "$root/complete/_rg" "$HOME/.local/share/zsh/site-functions/_rg"
+  [ -f "$root/doc/rg.1" ] && install -m 0644 "$root/doc/rg.1" "$HOME/.local/share/man/man1/rg.1"
+  rm -rf "$tmp"
+  log "ripgrep installed: $HOME/.local/bin/rg"
+}
+
 # --- user bin wrappers ------------------------------------------------------
 # rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
@@ -279,6 +321,7 @@ case "$MODE" in
     link_assets
     obscura_install
     zoxide_install
+    ripgrep_install
     render
     open_design
     secrets || true

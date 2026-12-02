@@ -246,6 +246,29 @@ function Invoke-Fzf {
   }
 }
 
+# --- ripgrep ----------------------------------------------------------------
+function Invoke-Ripgrep {
+  if (Get-Command rg -ErrorAction SilentlyContinue) {
+    Write-Step "ripgrep already installed: $((Get-Command rg).Source)"
+    return
+  }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warning "winget tidak tersedia — install ripgrep manual: https://github.com/BurntSushi/ripgrep"
+    return
+  }
+  Write-Step "Installing ripgrep via winget..."
+  try {
+    winget install --id BurntSushi.ripgrep.MSVC -e --accept-source-agreements --accept-package-agreements --silent
+  } catch {
+    Write-Warning "ripgrep install gagal: $($_.Exception.Message)"
+  }
+  $rgLink = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+  if (Test-Path (Join-Path $rgLink "rg.exe")) {
+    if ($env:Path -notlike "*$rgLink*") { $env:Path = "$rgLink;$env:Path" }
+    Write-Step "ripgrep installed: $(Join-Path $rgLink 'rg.exe')"
+  }
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -270,6 +293,7 @@ Invoke-LinkAssets
 Invoke-Obscura
 Invoke-Zoxide
 Invoke-Fzf
+Invoke-Ripgrep
 Invoke-Render
 Invoke-OpenDesign
 Invoke-Secrets
