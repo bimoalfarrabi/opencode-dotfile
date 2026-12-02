@@ -182,4 +182,3 @@ Update:
 # Windows:
 winget upgrade --id Atuinsh.Atuin
 ```
-
