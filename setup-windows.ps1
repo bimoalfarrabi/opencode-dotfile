@@ -208,6 +208,44 @@ function Invoke-Zoxide {
   }
 }
 
+# --- fzf (fuzzy finder) + PSFzf ---------------------------------------------
+function Invoke-Fzf {
+  if (-not (Get-Command fzf -ErrorAction SilentlyContinue)) {
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
+      Write-Step "Installing fzf via winget..."
+      try {
+        winget install --id junegunn.fzf -e --accept-source-agreements --accept-package-agreements --silent
+      } catch {
+        Write-Warning "fzf install gagal: $($_.Exception.Message)"
+      }
+      $fzfLink = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+      if (Test-Path (Join-Path $fzfLink "fzf.exe")) {
+        if ($env:Path -notlike "*$fzfLink*") { $env:Path = "$fzfLink;$env:Path" }
+        Write-Step "fzf installed: $(Join-Path $fzfLink 'fzf.exe')"
+      }
+    } else {
+      Write-Warning "winget tidak tersedia — install fzf manual: https://github.com/junegunn/fzf"
+    }
+  } else {
+    Write-Step "fzf already installed: $((Get-Command fzf).Source)"
+  }
+
+  $psfzf = Get-Module -ListAvailable PSFzf | Sort-Object Version -Descending | Select-Object -First 1
+  if (-not $psfzf) {
+    Write-Step "Installing PSFzf module..."
+    try {
+      Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction SilentlyContinue
+      Install-Module PSFzf -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
+      $psfzf = Get-Module -ListAvailable PSFzf | Sort-Object Version -Descending | Select-Object -First 1
+      Write-Step "PSFzf installed: $($psfzf.Version)"
+    } catch {
+      Write-Warning "PSFzf install gagal: $($_.Exception.Message) — jalankan: Install-Module PSFzf -Scope CurrentUser"
+    }
+  } else {
+    Write-Step "PSFzf already installed: $($psfzf.Version)"
+  }
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -231,6 +269,7 @@ Invoke-Prereqs
 Invoke-LinkAssets
 Invoke-Obscura
 Invoke-Zoxide
+Invoke-Fzf
 Invoke-Render
 Invoke-OpenDesign
 Invoke-Secrets

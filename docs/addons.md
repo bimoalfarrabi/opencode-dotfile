@@ -35,3 +35,34 @@ zoxide --version      # WSL: zoxide 0.10.0
 zoxide --version      # Windows (pwsh): zoxide 0.10.0
 type z                # zsh / PowerShell: shell function
 ```
+
+## fzf — fuzzy finder
+
+[fzf](https://github.com/junegunn/fzf) adalah fuzzy finder untuk file, history,
+dan completion. Di WSL dipadukan dengan `fzf-tab`; di Windows dengan modul
+`PSFzf`.
+
+| Platform | Instalasi | Integrasi shell |
+|----------|-----------|-----------------|
+| WSL/Linux | clone `~/.fzf` + binary rilis `~/.fzf/bin/fzf` (0.75.0) | `shell/zsh/.zshrc`: `key-bindings.zsh`, `completion.zsh`, `fzf-tab` |
+| Windows | `winget install --id junegunn.fzf -e` (0.75.0) | profil PS7/PS5: `Import-Module PSFzf` + `Set-PsFzfOption` |
+
+`setup-zsh.sh` meng-clone fzf + `fzf-tab` dan memasang binary prebuilt.
+`setup-windows.ps1` menginstal fzf lewat winget dan modul `PSFzf` dari PSGallery.
+
+Update:
+
+```bash
+# WSL
+git -C ~/.fzf pull --ff-only && ~/.fzf/install --bin
+git -C ~/.config/zsh/fzf-tab pull --ff-only
+```
+
+```powershell
+# Windows
+winget upgrade --id junegunn.fzf
+Update-Module PSFzf
+```
+
+Pintasan: `Ctrl+T` (file), `Ctrl+R` (history), `Alt+C` (cd), `**<Tab>`
+(fuzzy completion). `zi` dari zoxide memakai fzf untuk pemilihan interaktif.
