@@ -268,6 +268,48 @@ ripgrep_install() {
   log "ripgrep installed: $HOME/.local/bin/rg"
 }
 
+# --- tldr (tlrc) -------------------------------------------------------------
+# Official Rust client; single musl binary + zsh completion + man page.
+# Run `tldr --update` once to populate the offline page cache.
+TLRC_VERSION="${TLRC_VERSION:-1.13.1}"
+
+tlrc_install() {
+  if command -v tldr >/dev/null 2>&1 || [ -x "$HOME/.local/bin/tldr" ]; then
+    log "tldr already installed: $("$HOME/.local/bin/tldr" --version 2>/dev/null || tldr --version 2>/dev/null || echo '?')"
+    return 0
+  fi
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x86_64" ;;
+    aarch64|arm64) arch="aarch64" ;;
+    *) warn "tldr: unsupported arch $(uname -m) — see https://github.com/tldr-pages/tlrc"; return 0 ;;
+  esac
+
+  local target="${arch}-unknown-linux-musl"
+  local asset="tlrc-v${TLRC_VERSION}-${target}.tar.gz"
+  local url="https://github.com/tldr-pages/tlrc/releases/download/v${TLRC_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading tlrc v${TLRC_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "tldr: download failed ($url)"
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  tar -xzf "$tmp/$asset" -C "$tmp"
+  mkdir -p "$HOME/.local/bin" \
+           "$HOME/.local/share/zsh/site-functions" \
+           "$HOME/.local/share/man/man1"
+  install -m 0755 "$tmp/tldr" "$HOME/.local/bin/tldr"
+  [ -f "$tmp/completions/_tldr" ] && install -m 0644 "$tmp/completions/_tldr" "$HOME/.local/share/zsh/site-functions/_tldr"
+  [ -f "$tmp/tldr.1" ] && install -m 0644 "$tmp/tldr.1" "$HOME/.local/share/man/man1/tldr.1"
+  rm -rf "$tmp"
+  log "tldr installed: $HOME/.local/bin/tldr (run: tldr --update)"
+}
+
 # --- user bin wrappers ------------------------------------------------------
 # rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
@@ -322,6 +364,7 @@ case "$MODE" in
     obscura_install
     zoxide_install
     ripgrep_install
+    tlrc_install
     render
     open_design
     secrets || true

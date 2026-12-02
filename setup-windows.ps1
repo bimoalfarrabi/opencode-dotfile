@@ -269,6 +269,29 @@ function Invoke-Ripgrep {
   }
 }
 
+# --- tldr (tlrc) ------------------------------------------------------------
+function Invoke-Tldr {
+  if (Get-Command tldr -ErrorAction SilentlyContinue) {
+    Write-Step "tldr already installed: $((Get-Command tldr).Source)"
+    return
+  }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warning "winget tidak tersedia — install tldr manual: https://github.com/tldr-pages/tlrc"
+    return
+  }
+  Write-Step "Installing tldr (tlrc) via winget..."
+  try {
+    winget install --id tldr-pages.tlrc -e --accept-source-agreements --accept-package-agreements --silent
+  } catch {
+    Write-Warning "tldr install gagal: $($_.Exception.Message)"
+  }
+  $tldrLink = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+  if (Test-Path (Join-Path $tldrLink "tldr.exe")) {
+    if ($env:Path -notlike "*$tldrLink*") { $env:Path = "$tldrLink;$env:Path" }
+    Write-Step "tldr installed: $(Join-Path $tldrLink 'tldr.exe')"
+  }
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -294,6 +317,7 @@ Invoke-Obscura
 Invoke-Zoxide
 Invoke-Fzf
 Invoke-Ripgrep
+Invoke-Tldr
 Invoke-Render
 Invoke-OpenDesign
 Invoke-Secrets

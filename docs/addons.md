@@ -98,3 +98,40 @@ Update:
 # Windows:
 winget upgrade --id BurntSushi.ripgrep.MSVC
 ```
+
+## tldr — contoh perintah ringkas
+
+[tldr-pages](https://github.com/tldr-pages/tldr) menyediakan contoh perintah
+komunitas. Client yang dipakai: **tlrc** (Rust, resmi), bukan client Node.
+
+| Platform | Instalasi | Cache |
+|----------|-----------|-------|
+| WSL/Linux | binary musl `~/.local/bin/tldr` (tlrc 1.13.1) + completion zsh + man page | `~/.cache/tlrc` |
+| Windows | `winget install --id tldr-pages.tlrc -e` (tlrc 1.13.1) | `%LOCALAPPDATA%\tlrc` |
+
+`setup-linux.sh` mengunduh rilis resmi (pin `TLRC_VERSION`, default `1.13.1`);
+`setup-windows.ps1` memanggil winget. Setelah install, isi cache sekali dengan
+`tldr --update` (sekitar 3 MB, 7.700+ halaman). Cache diperbarui otomatis
+setiap ~14 hari; `tldr --offline` memaksa tidak menyentuh jaringan.
+
+Contoh:
+
+```bash
+tldr tar                  # halaman untuk platform saat ini
+tldr -p windows tar       # halaman platform lain
+tldr --list               # daftar halaman
+tldr -s 'archive'         # cari halaman
+tldr --random             # halaman acak
+tldr --info               # path cache, umur cache, jumlah halaman
+```
+
+Update:
+
+```powershell
+# WSL: unduh rilis baru, ganti ~/.local/bin/tldr + completion/man
+# Windows:
+winget upgrade --id tldr-pages.tlrc
+```
+
+Kedua platform punya cache terpisah, jadi `tldr --update` dijalankan sekali di
+masing-masing.
