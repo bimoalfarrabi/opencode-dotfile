@@ -292,6 +292,33 @@ function Invoke-Tldr {
   }
 }
 
+# --- atuin (shell history) ---------------------------------------------------
+function Invoke-Atuin {
+  if (Get-Command atuin -ErrorAction SilentlyContinue) {
+    Write-Step "atuin already installed: $((Get-Command atuin).Source)"
+    return
+  }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warning "winget tidak tersedia — install atuin manual: https://github.com/atuinsh/atuin"
+    return
+  }
+  Write-Step "Installing atuin via winget..."
+  try {
+    winget install --id Atuinsh.Atuin -e --accept-source-agreements --accept-package-agreements --silent
+  } catch {
+    Write-Warning "atuin install gagal: $($_.Exception.Message)"
+  }
+  $atuinDir = Join-Path $env:LOCALAPPDATA "Programs\atuin\bin"
+  if (Test-Path (Join-Path $atuinDir "atuin.exe")) {
+    if ($env:Path -notlike "*$atuinDir*") { $env:Path = "$atuinDir;$env:Path" }
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if ($userPath -notlike "*$atuinDir*") {
+      [Environment]::SetEnvironmentVariable("Path", "$atuinDir;$userPath", "User")
+    }
+    Write-Step "atuin installed: $(Join-Path $atuinDir 'atuin.exe')"
+  }
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -318,6 +345,7 @@ Invoke-Zoxide
 Invoke-Fzf
 Invoke-Ripgrep
 Invoke-Tldr
+Invoke-Atuin
 Invoke-Render
 Invoke-OpenDesign
 Invoke-Secrets

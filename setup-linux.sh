@@ -310,6 +310,47 @@ tlrc_install() {
   log "tldr installed: $HOME/.local/bin/tldr (run: tldr --update)"
 }
 
+# --- atuin (shell history) ---------------------------------------------------
+# Local-first SQLite history + Ctrl-R/Up search. Sync is opt-in (atuin register).
+ATUIN_VERSION="${ATUIN_VERSION:-18.25.1}"
+
+atuin_install() {
+  if command -v atuin >/dev/null 2>&1 || [ -x "$HOME/.local/bin/atuin" ]; then
+    log "atuin already installed: $("$HOME/.local/bin/atuin" --version 2>/dev/null || atuin --version 2>/dev/null || echo '?')"
+    return 0
+  fi
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x86_64" ;;
+    aarch64|arm64) arch="aarch64" ;;
+    *) warn "atuin: unsupported arch $(uname -m) — see https://github.com/atuinsh/atuin"; return 0 ;;
+  esac
+
+  local target="${arch}-unknown-linux-musl"
+  local asset="atuin-${target}.tar.gz"
+  local url="https://github.com/atuinsh/atuin/releases/download/v${ATUIN_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading atuin v${ATUIN_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "atuin: download failed ($url)"
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  tar -xzf "$tmp/$asset" -C "$tmp"
+  local root="$tmp/atuin-${target}"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/share/zsh/site-functions"
+  install -m 0755 "$root/atuin" "$HOME/.local/bin/atuin"
+  mkdir -p "$tmp/comp"
+  "$HOME/.local/bin/atuin" gen-completions --shell zsh --out-dir "$tmp/comp" >/dev/null 2>&1 || true
+  [ -f "$tmp/comp/_atuin" ] && install -m 0644 "$tmp/comp/_atuin" "$HOME/.local/share/zsh/site-functions/_atuin"
+  rm -rf "$tmp"
+  log "atuin installed: $HOME/.local/bin/atuin (data: ~/.atuin; sync opsional)"
+}
+
 # --- user bin wrappers ------------------------------------------------------
 # rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
@@ -365,6 +406,7 @@ case "$MODE" in
     zoxide_install
     ripgrep_install
     tlrc_install
+    atuin_install
     render
     open_design
     secrets || true

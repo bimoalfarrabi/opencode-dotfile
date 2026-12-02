@@ -204,3 +204,9 @@ fi
 if command -v zoxide >/dev/null 2>&1; then
   eval "$(zoxide init zsh)"
 fi
+
+# ---- atuin (shell history) ----
+# Ctrl-R dan Up Arrow diarahkan ke Atuin (menggantikan binding fzf untuk Ctrl-R).
+if command -v atuin >/dev/null 2>&1; then
+  eval "$(atuin init zsh)"
+fi

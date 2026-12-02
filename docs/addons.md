@@ -135,3 +135,51 @@ winget upgrade --id tldr-pages.tlrc
 
 Kedua platform punya cache terpisah, jadi `tldr --update` dijalankan sekali di
 masing-masing.
+
+## Atuin — riwayat shell
+
+[Atuin](https://github.com/atuinsh/atuin) mengganti riwayat shell dengan SQLite
+lokal, pencarian fuzzy (`Ctrl-R`), dan statistik. Sync antar-mesin bersifat
+**opt-in**; tanpa akun, semuanya tetap lokal.
+
+| Platform | Instalasi | Init | Data |
+|----------|-----------|------|------|
+| WSL/Linux | binary musl `~/.local/bin/atuin` (18.25.1) + completion zsh | `shell/zsh/.zshrc`: `eval "$(atuin init zsh)"` | `~/.atuin` |
+| Windows | `winget install --id Atuinsh.Atuin -e` (18.25.1) | profil PS7/PS5: `Invoke-Expression (& { (atuin init powershell \| Out-String) })` | `%USERPROFILE%\.atuin` |
+
+`setup-linux.sh` mengunduh rilis resmi (pin `ATUIN_VERSION`, default `18.25.1`);
+`setup-windows.ps1` memanggil winget dan memastikan direktori `atuin.exe` masuk
+user PATH.
+
+Binding default: **Ctrl-R** dan **Up Arrow** diarahkan ke Atuin. Ini menggantikan
+binding Ctrl-R milik fzf; `Ctrl-T` (file) dan `Alt-C` (cd) dari fzf tetap aktif.
+Kalau ingin mempertahankan Ctrl-R fzf, pakai `atuin init zsh --disable-ctrl-r`.
+
+Contoh:
+
+```bash
+atuin search 'git rebase'    # cari history
+atuin stats                  # statistik perintah
+atuin history list           # daftar history
+atuin doctor                 # cek konfigurasi/database
+atuin info                   # lokasi config, DB, key
+```
+
+Sync (opsional):
+
+```bash
+atuin register -u <user> -e <email> -p   # daftar server sync
+atuin login -u <user> -p
+atuin sync
+```
+
+Tanpa register/login, Atuin tetap mencatat dan mencari history secara lokal.
+
+Update:
+
+```powershell
+# WSL: unduh rilis baru, ganti ~/.local/bin/atuin + completion
+# Windows:
+winget upgrade --id Atuinsh.Atuin
+```
+
