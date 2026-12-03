@@ -293,3 +293,39 @@ zlib update
 # Windows:
 winget upgrade --id heartleo.zlib
 ```
+
+## Cek & update semua addon
+
+### WSL/Linux
+
+```bash
+node scripts/addons.mjs check                  # tabel installed vs latest
+node scripts/addons.mjs update                 # update semua yang outdated
+node scripts/addons.mjs update zoxide rg       # pilih addon
+node scripts/addons.mjs update --dry-run       # preview saja
+```
+
+- `check` membandingkan versi terpasang dengan rilis GitHub terbaru, lalu
+  mencetak tabel. Exit code `1` bila ada update/addon belum terpasang (cocok
+  untuk cron/CI).
+- `update` mengunduh ulang binary resmi ke `~/.local/bin` (plus completion/man
+  bila ada). fzf memakai `git pull` + `install --bin`; Atuin dan lazygit
+  meregenerasi completion.
+- GitHub API tanpa token dibatasi 60 request/jam. Set `GITHUB_TOKEN` bila ingin
+  cek lebih sering.
+- Versi yang di-pin di `setup-linux.sh` (`ZOXIDE_VERSION`, `RIPGREP_VERSION`,
+  dst.) adalah baseline untuk instalasi baru; checker/updater selalu memakai
+  rilis terbaru.
+
+### Windows
+
+```powershell
+winget upgrade --include-unknown                 # lihat update
+winget upgrade --all --include-unknown           # update semua
+Update-Module PSFzf                              # modul PSFzf
+```
+
+ID addon: `ajeetdsouza.zoxide`, `junegunn.fzf`, `BurntSushi.ripgrep.MSVC`,
+`tldr-pages.tlrc`, `Atuinsh.Atuin`, `JesseDuffield.lazygit`, `jqlang.jq`,
+`heartleo.zlib`. `winget upgrade` hanya menampilkan paket yang punya update;
+`--include-unknown` ikut menampilkan versi yang belum dikenali.

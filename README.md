@@ -43,6 +43,7 @@ opencode-dotfiles/
 │   ├── omo-slim.md             # preset agent/model oh-my-opencode-slim: peran + cara ganti model
 │   └── update-2026-12-02.md    # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3
 ├── scripts/
+│   ├── addons.mjs              # cek/update binary addon WSL vs rilis GitHub
 │   └── render-config.mjs       # ubah opencode.json.template → opencode.json (lintas-platform)
 ├── secrets.env.example         # → salin ke secrets.env (git-ignored), isi API key
 ├── setup-linux.sh              # bash: prereqs, tautkan asset, render, clone+build open-design, secrets
