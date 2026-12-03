@@ -437,6 +437,42 @@ jq_install() {
   log "jq installed: $HOME/.local/bin/jq"
 }
 
+# --- zlib (Z-Library CLI) ----------------------------------------------------
+# Search/download Z-Library books; needs a Z-Library account for login.
+ZLIB_VERSION="${ZLIB_VERSION:-0.0.16}"
+
+zlib_install() {
+  if command -v zlib >/dev/null 2>&1 || [ -x "$HOME/.local/bin/zlib" ]; then
+    log "zlib already installed: $("$HOME/.local/bin/zlib" --version 2>/dev/null | head -1 || zlib --version 2>/dev/null | head -1 || echo '?')"
+    return 0
+  fi
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x86_64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    *) warn "zlib: unsupported arch $(uname -m) — see https://github.com/heartleo/zlib"; return 0 ;;
+  esac
+
+  local asset="zlib_${ZLIB_VERSION}_linux_${arch}.tar.gz"
+  local url="https://github.com/heartleo/zlib/releases/download/v${ZLIB_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading zlib v${ZLIB_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "zlib: download failed ($url)"
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  tar -xzf "$tmp/$asset" -C "$tmp"
+  mkdir -p "$HOME/.local/bin"
+  install -m 0755 "$tmp/zlib" "$HOME/.local/bin/zlib"
+  rm -rf "$tmp"
+  log "zlib installed: $HOME/.local/bin/zlib (butuh akun Z-Library untuk login)"
+}
+
 # --- user bin wrappers ------------------------------------------------------
 # rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
@@ -496,6 +532,7 @@ case "$MODE" in
     atuin_theme_install
     lazygit_install
     jq_install
+    zlib_install
     render
     open_design
     secrets || true

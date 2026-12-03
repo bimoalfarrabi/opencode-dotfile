@@ -377,6 +377,29 @@ function Invoke-AtuinTheme {
   Write-Step "  aktifkan dengan [theme] name = '$theme' di $HOME\.atuin\config.toml"
 }
 
+# --- zlib (Z-Library CLI) ----------------------------------------------------
+function Invoke-Zlib {
+  if (Get-Command zlib -ErrorAction SilentlyContinue) {
+    Write-Step "zlib already installed: $((Get-Command zlib).Source)"
+    return
+  }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warning "winget tidak tersedia — install zlib manual: https://github.com/heartleo/zlib"
+    return
+  }
+  Write-Step "Installing zlib via winget..."
+  try {
+    winget install --id heartleo.zlib --exact --accept-source-agreements --accept-package-agreements --silent
+  } catch {
+    Write-Warning "zlib install gagal: $($_.Exception.Message)"
+  }
+  $zlibLink = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+  if (Test-Path (Join-Path $zlibLink "zlib.exe")) {
+    if ($env:Path -notlike "*$zlibLink*") { $env:Path = "$zlibLink;$env:Path" }
+    Write-Step "zlib installed: $(Join-Path $zlibLink 'zlib.exe')"
+  }
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -407,6 +430,7 @@ Invoke-Atuin
 Invoke-AtuinTheme
 Invoke-Lazygit
 Invoke-Jq
+Invoke-Zlib
 Invoke-Render
 Invoke-OpenDesign
 Invoke-Secrets

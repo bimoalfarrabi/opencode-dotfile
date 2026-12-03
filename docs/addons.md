@@ -259,3 +259,37 @@ Update:
 # Windows:
 winget upgrade --id jqlang.jq
 ```
+
+## zlib — Z-Library CLI
+
+[zlib](https://github.com/heartleo/zlib) adalah CLI/TUI untuk mencari dan
+mengunduh buku dari Z-Library, plus kirim ke Kindle/WeRead dan integrasi agent.
+Ini bukan library kompresi `zlib`.
+
+| Platform | Instalasi | Catatan |
+|----------|-----------|---------|
+| WSL/Linux | binary resmi `~/.local/bin/zlib` (0.0.16) | butuh akun Z-Library untuk login |
+| Windows | `winget install --id heartleo.zlib --exact` (0.0.16) | shim `%LOCALAPPDATA%\Microsoft\WinGet\Links\zlib.exe` |
+
+`setup-linux.sh` mengunduh rilis resmi (pin `ZLIB_VERSION`, default `0.0.16`);
+`setup-windows.ps1` memanggil winget. Tidak ada init shell.
+
+Alur awal (kredensial diisi sendiri oleh pengguna, tidak disimpan di repo):
+
+```bash
+zlib doctor                        # cari domain yang bisa diakses
+zlib login --domain https://z-lib.gd
+zlib tui                           # antarmuka pencarian/download
+```
+
+Perintah lain: `zlib search`, `download`, `favorites`, `history`, `profile`,
+`kindle`, `weread`, `meta`, `config`, `theme`, `mcp`, `update`.
+
+Update:
+
+```powershell
+# WSL:
+zlib update
+# Windows:
+winget upgrade --id heartleo.zlib
+```
