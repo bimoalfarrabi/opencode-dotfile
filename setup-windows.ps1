@@ -342,6 +342,29 @@ function Invoke-Lazygit {
   }
 }
 
+# --- jq ----------------------------------------------------------------------
+function Invoke-Jq {
+  if (Get-Command jq -ErrorAction SilentlyContinue) {
+    Write-Step "jq already installed: $((Get-Command jq).Source)"
+    return
+  }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warning "winget tidak tersedia — install jq manual: https://github.com/jqlang/jq"
+    return
+  }
+  Write-Step "Installing jq via winget..."
+  try {
+    winget install --id jqlang.jq -e --accept-source-agreements --accept-package-agreements --silent
+  } catch {
+    Write-Warning "jq install gagal: $($_.Exception.Message)"
+  }
+  $jqLink = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+  if (Test-Path (Join-Path $jqLink "jq.exe")) {
+    if ($env:Path -notlike "*$jqLink*") { $env:Path = "$jqLink;$env:Path" }
+    Write-Step "jq installed: $(Join-Path $jqLink 'jq.exe')"
+  }
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -370,6 +393,7 @@ Invoke-Ripgrep
 Invoke-Tldr
 Invoke-Atuin
 Invoke-Lazygit
+Invoke-Jq
 Invoke-Render
 Invoke-OpenDesign
 Invoke-Secrets

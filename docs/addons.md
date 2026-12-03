@@ -212,3 +212,35 @@ Update:
 # Windows:
 winget upgrade --id JesseDuffield.lazygit
 ```
+
+## jq — pemroses JSON
+
+[jq](https://github.com/jqlang/jq) adalah prosesor JSON command-line: filter,
+transformasi, dan query data JSON. Tidak perlu init shell.
+
+| Platform | Instalasi | Catatan |
+|----------|-----------|---------|
+| WSL/Linux | binary statis `~/.local/bin/jq` (1.8.2) | tanpa config |
+| Windows | `winget install --id jqlang.jq -e` (1.8.2) | shim `%LOCALAPPDATA%\Microsoft\WinGet\Links\jq.exe` |
+
+`setup-linux.sh` mengunduh binary resmi (pin `JQ_VERSION`, default `1.8.2`);
+`setup-windows.ps1` memanggil winget.
+
+Contoh:
+
+```bash
+jq . file.json                    # pretty-print
+jq -c . file.json                 # compact
+jq -r '.name' file.json           # raw string
+jq '.[] | select(.active)' file.json
+jq --arg v "$HOME" '.path = $v' file.json
+echo '{"a":1}' | jq '.a + 1'
+```
+
+Update:
+
+```powershell
+# WSL: unduh binary baru, ganti ~/.local/bin/jq
+# Windows:
+winget upgrade --id jqlang.jq
+```

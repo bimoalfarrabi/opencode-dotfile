@@ -389,6 +389,41 @@ lazygit_install() {
   log "lazygit installed: $HOME/.local/bin/lazygit (config: ~/.config/lazygit)"
 }
 
+# --- jq ----------------------------------------------------------------------
+# Static JSON processor binary from the official release.
+JQ_VERSION="${JQ_VERSION:-1.8.2}"
+
+jq_install() {
+  if command -v jq >/dev/null 2>&1 || [ -x "$HOME/.local/bin/jq" ]; then
+    log "jq already installed: $("$HOME/.local/bin/jq" --version 2>/dev/null || jq --version 2>/dev/null || echo '?')"
+    return 0
+  fi
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="amd64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    *) warn "jq: unsupported arch $(uname -m) — see https://github.com/jqlang/jq"; return 0 ;;
+  esac
+
+  local asset="jq-linux-${arch}"
+  local url="https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading jq ${JQ_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "jq: download failed ($url)"
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  mkdir -p "$HOME/.local/bin"
+  install -m 0755 "$tmp/$asset" "$HOME/.local/bin/jq"
+  rm -rf "$tmp"
+  log "jq installed: $HOME/.local/bin/jq"
+}
+
 # --- user bin wrappers ------------------------------------------------------
 # rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
@@ -446,6 +481,7 @@ case "$MODE" in
     tlrc_install
     atuin_install
     lazygit_install
+    jq_install
     render
     open_design
     secrets || true
