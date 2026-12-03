@@ -365,6 +365,18 @@ function Invoke-Jq {
   }
 }
 
+# --- atuin theme (Catppuccin Mocha) ------------------------------------------
+function Invoke-AtuinTheme {
+  $theme = "catppuccin-mocha-mauve"
+  $src = Join-Path $Repo "shell\atuin\themes\$theme.toml"
+  if (-not (Test-Path $src)) { return }
+  $dst = Join-Path $HOME ".atuin\themes"
+  New-Item -ItemType Directory -Force -Path $dst | Out-Null
+  Copy-Item $src (Join-Path $dst "$theme.toml") -Force
+  Write-Step "atuin theme copied: $(Join-Path $dst "$theme.toml")"
+  Write-Step "  aktifkan dengan [theme] name = '$theme' di $HOME\.atuin\config.toml"
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -392,6 +404,7 @@ Invoke-Fzf
 Invoke-Ripgrep
 Invoke-Tldr
 Invoke-Atuin
+Invoke-AtuinTheme
 Invoke-Lazygit
 Invoke-Jq
 Invoke-Render

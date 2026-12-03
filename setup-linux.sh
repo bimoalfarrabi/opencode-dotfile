@@ -351,6 +351,19 @@ atuin_install() {
   log "atuin installed: $HOME/.local/bin/atuin (data: ~/.atuin; sync opsional)"
 }
 
+# --- atuin theme (Catppuccin Mocha) ------------------------------------------
+# Theme file only; activate with `[theme] name = "catppuccin-mocha-mauve"`
+# in ~/.atuin/config.toml (Atuin writes a commented default on first run).
+atuin_theme_install() {
+  local theme="catppuccin-mocha-mauve"
+  local src="$REPO/shell/atuin/themes/${theme}.toml"
+  [ -f "$src" ] || return 0
+  mkdir -p "$HOME/.atuin/themes"
+  install -m 0644 "$src" "$HOME/.atuin/themes/${theme}.toml"
+  log "atuin theme copied: $HOME/.atuin/themes/${theme}.toml"
+  log "  aktifkan dengan [theme] name = \"${theme}\" di ~/.atuin/config.toml"
+}
+
 # --- lazygit -----------------------------------------------------------------
 # Terminal UI for git; no shell init. Installs binary + zsh completion.
 LAZYGIT_VERSION="${LAZYGIT_VERSION:-0.67.0}"
@@ -480,6 +493,7 @@ case "$MODE" in
     ripgrep_install
     tlrc_install
     atuin_install
+    atuin_theme_install
     lazygit_install
     jq_install
     render

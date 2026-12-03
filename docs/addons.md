@@ -151,6 +151,21 @@ lokal, pencarian fuzzy (`Ctrl-R`), dan statistik. Sync antar-mesin bersifat
 `setup-windows.ps1` memanggil winget dan memastikan direktori `atuin.exe` masuk
 user PATH.
 
+### Theme Catppuccin Mocha
+
+File theme disimpan di repo: `shell/atuin/themes/catppuccin-mocha-mauve.toml`.
+Setup menyalinnya ke `~/.atuin/themes/` (Windows:
+`%USERPROFILE%\.atuin\themes\`). Aktifkan di `config.toml`:
+
+```toml
+[theme]
+name = "catppuccin-mocha-mauve"
+```
+
+Catppuccin default accent adalah **mauve**. Accent lain (blue, green, peach, …)
+tersedia di repo `catppuccin/atuin`; ganti nama file dan nilai `name` sesuai
+selera.
+
 Binding default: **Ctrl-R** dan **Up Arrow** diarahkan ke Atuin. Ini menggantikan
 binding Ctrl-R milik fzf/PSFzf; `Ctrl-T` (file) dan `Alt-C` (cd) dari fzf tetap
 aktif. Kalau ingin mempertahankan Ctrl-R fzf:
