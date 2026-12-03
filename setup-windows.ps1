@@ -319,6 +319,29 @@ function Invoke-Atuin {
   }
 }
 
+# --- lazygit -----------------------------------------------------------------
+function Invoke-Lazygit {
+  if (Get-Command lazygit -ErrorAction SilentlyContinue) {
+    Write-Step "lazygit already installed: $((Get-Command lazygit).Source)"
+    return
+  }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Warning "winget tidak tersedia — install lazygit manual: https://github.com/jesseduffield/lazygit"
+    return
+  }
+  Write-Step "Installing lazygit via winget..."
+  try {
+    winget install --id JesseDuffield.lazygit -e --accept-source-agreements --accept-package-agreements --silent
+  } catch {
+    Write-Warning "lazygit install gagal: $($_.Exception.Message)"
+  }
+  $lgLink = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
+  if (Test-Path (Join-Path $lgLink "lazygit.exe")) {
+    if ($env:Path -notlike "*$lgLink*") { $env:Path = "$lgLink;$env:Path" }
+    Write-Step "lazygit installed: $(Join-Path $lgLink 'lazygit.exe')"
+  }
+}
+
 # --- open-design clone + daemon ------------------------------------------
 function Invoke-OpenDesign {
   if (-not (Test-Path (Join-Path $Repo "open-design\apps\daemon"))) {
@@ -346,6 +369,7 @@ Invoke-Fzf
 Invoke-Ripgrep
 Invoke-Tldr
 Invoke-Atuin
+Invoke-Lazygit
 Invoke-Render
 Invoke-OpenDesign
 Invoke-Secrets

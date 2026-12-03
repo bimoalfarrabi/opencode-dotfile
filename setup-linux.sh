@@ -351,6 +351,44 @@ atuin_install() {
   log "atuin installed: $HOME/.local/bin/atuin (data: ~/.atuin; sync opsional)"
 }
 
+# --- lazygit -----------------------------------------------------------------
+# Terminal UI for git; no shell init. Installs binary + zsh completion.
+LAZYGIT_VERSION="${LAZYGIT_VERSION:-0.67.0}"
+
+lazygit_install() {
+  if command -v lazygit >/dev/null 2>&1 || [ -x "$HOME/.local/bin/lazygit" ]; then
+    log "lazygit already installed: $("$HOME/.local/bin/lazygit" --version 2>/dev/null | head -1 || lazygit --version 2>/dev/null | head -1 || echo '?')"
+    return 0
+  fi
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x86_64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    *) warn "lazygit: unsupported arch $(uname -m) — see https://github.com/jesseduffield/lazygit"; return 0 ;;
+  esac
+
+  local asset="lazygit_${LAZYGIT_VERSION}_linux_${arch}.tar.gz"
+  local url="https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading lazygit v${LAZYGIT_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "lazygit: download failed ($url)"
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  tar -xzf "$tmp/$asset" -C "$tmp"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/share/zsh/site-functions"
+  install -m 0755 "$tmp/lazygit" "$HOME/.local/bin/lazygit"
+  "$HOME/.local/bin/lazygit" completion zsh > "$tmp/_lazygit" 2>/dev/null || true
+  [ -s "$tmp/_lazygit" ] && install -m 0644 "$tmp/_lazygit" "$HOME/.local/share/zsh/site-functions/_lazygit"
+  rm -rf "$tmp"
+  log "lazygit installed: $HOME/.local/bin/lazygit (config: ~/.config/lazygit)"
+}
+
 # --- user bin wrappers ------------------------------------------------------
 # rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
@@ -407,6 +445,7 @@ case "$MODE" in
     ripgrep_install
     tlrc_install
     atuin_install
+    lazygit_install
     render
     open_design
     secrets || true

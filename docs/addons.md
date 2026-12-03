@@ -185,3 +185,30 @@ Update:
 # Windows:
 winget upgrade --id Atuinsh.Atuin
 ```
+
+## lazygit — TUI git
+
+[lazygit](https://github.com/jesseduffield/lazygit) adalah antarmuka terminal
+untuk git: stage, commit, branch, rebase, stash, dan log tanpa mengetik perintah
+panjang. Tidak perlu init shell.
+
+| Platform | Instalasi | Catatan |
+|----------|-----------|---------|
+| WSL/Linux | binary resmi `~/.local/bin/lazygit` (0.67.0) + completion zsh | config `~/.config/lazygit/config.yml` |
+| Windows | `winget install --id JesseDuffield.lazygit -e` (0.67.0) | shim `%LOCALAPPDATA%\Microsoft\WinGet\Links\lazygit.exe` |
+
+`setup-linux.sh` mengunduh rilis resmi (pin `LAZYGIT_VERSION`, default `0.67.0`);
+`setup-windows.ps1` memanggil winget. Jalankan `lazygit` di dalam repo git.
+
+Pintasan umum: `?` help, `q` keluar, `space` stage, `c` commit, `P` push,
+`p` pull, `n` file baru, `d` diff, `x` menu, `/` filter. Konfigurasi:
+`lazygit --print-config-dir` (WSL: `~/.config/lazygit`); `lazygit -c` mencetak
+config default.
+
+Update:
+
+```powershell
+# WSL: unduh rilis baru, ganti ~/.local/bin/lazygit + completion
+# Windows:
+winget upgrade --id JesseDuffield.lazygit
+```
