@@ -90,6 +90,11 @@ link_assets() {
     fi
   done
 
+  log "Linking oc-usage..."
+  mkdir -p "$HOME/.local/bin"
+  chmod +x "$REPO/scripts/oc-usage.mjs"
+  ln -sf "$REPO/scripts/oc-usage.mjs" "$HOME/.local/bin/oc-usage"
+
   log "Installing themes (tui)..."
   if [ -d "$REPO/config/themes" ]; then
     mkdir -p "$CONFIG_DIR/themes"

@@ -104,26 +104,31 @@ OpenCode v2 punya **dua** blok provider, dan keduanya berbeda bentuk:
 | `provider` | v1, **deprecated** di v2 — `npm` + `options.apiKey`/`baseURL` | Provider lama yang belum dimigrasi (masih dimuat) |
 | `providers` | v2 — `package` + `settings` + `models[]` dengan `capabilities` | Bentuk yang benar untuk provider baru, dan satu-satunya yang menerima effort ladder |
 
-`9router` ada di `providers` (v2) karena butuh `capabilities.reasoning.effort`
-per model — lihat `scripts/fix-9router-variants.mjs`.
+`kenari` memakai provider resmi models.dev — `providers.kenari` hanya berisi
+model ekstra di luar katalog resmi. `octa-labs` adalah provider custom
+OpenAI-compatible; daftar modelnya di-generate dari endpoint provider.
 
-Menjalankan script itu (butuh proxy hidup + key terbaca; ia membaca `{env:}` dari
-environment, jadi `source secrets.env` dulu):
+Model sync (manual, tanpa gateway):
 
 ```bash
-source secrets.env
-node scripts/fix-9router-variants.mjs --dry-run   # lihat yang akan berubah
-node scripts/fix-9router-variants.mjs             # tulis + backup bertimestamp
+node scripts/sync-direct-models.mjs                         # dry run
+node scripts/sync-direct-models.mjs --write                 # live + template
+node scripts/sync-direct-models.mjs --write --update-limits # context/output model lama
+node scripts/sync-direct-models.mjs --write --prune         # hapus model yang sudah hilang
 ```
 
-Kalau proxy tidak terjangkau, script memperingatkan dan memakai capability yang
-sudah ada di config — bukan menebak.
+Model baru otomatis dapat `limit.context` / `limit.output` dari metadata provider.
+`--update-limits` menyegarkan kedua nilai itu untuk model yang sudah ada (overwrite
+override manual); tanpa flag itu entry lama tidak disentuh. `--prune` menghapus
+model yang sudah tidak ada di endpoint. Key dibaca dari env/service.json/auth store
+dan tidak pernah di-print.
 
-Semua OpenAI-compatible. Sebagian besar adalah router/aggregator (banyak model lewat satu baseURL):
+Semua OpenAI-compatible; tidak ada gateway lokal yang perlu dijalankan:
 
 | Provider | blok | baseURL | Key | Catatan |
 |----------|------|---------|-----|---------|
-| **9router** | `providers` | `http://127.0.0.1:20128/v1` | `{env:NINEROUTER_API_KEY}` | **Proxy lokal** — model default DeepSeek V4 Flash dll. Harus berjalan di mesin. 37 model dikurasi + effort `low,medium,high,max`. |
+| **kenari** | official models.dev | `https://kenari.id/v1` | `opencode auth login kenari` / `KENARI_API_KEY` | Provider resmi; 83 model di models.dev + 14 ekstra dari endpoint. Default `kenari/deepseek-v4-1-flash`. |
+| **octa-labs** | `providers` | `https://octalabs.id/v1` | `{env:OCTA_LABS_API_KEY}` | Provider custom OpenAI-compatible; 62 model chat dari endpoint (1 `:free` di-disable karena 404 di key ini). |
 | **openagentic** | `provider` | `openagentic.id/api/v1` | `{env:OPENAGENTIC_API_KEY}` | ±30 model Claude/GPT/Gemini/GLM/Qwen/Kimi/MiniMax/dll |
 | **commandcode** | `provider` | `api.commandcode.ai/provider/v1` | — | DeepSeek, Kimi, GLM, MiniMax, MiMo, Qwen, Tencent |
 | **srbyte** | `provider` | `router.srbyte.dev/v1` | `{env:SRBYTE_API_KEY}` | Claude, DeepSeek, GLM, Qwen + QD/qmodel+ |
@@ -192,7 +197,7 @@ antislop (6), codebase-memory, code-research, explore, feature-research, graphif
 ### Agents
 
 - `explore` dan `general` → **dinonaktifkan** (digantikan oleh routing oh-my-opencode-slim).
-- `explorer` → subagent khusus eksplorasi codebase, model `9router/kenari/deepseek-v4-flash`.
+- `explorer` → subagent khusus eksplorasi codebase, model `kenari/deepseek-v4-1-flash`.
 
 ## Setup
 
@@ -340,27 +345,27 @@ pemakaian sebagai CDP server): `docs/obscura.md`.
 ## oh-my-opencode-slim (agent/model routing)
 
 Preset `config/oh-my-opencode-slim.json` mengatur **role agent → model** (default preset
-`opencode-go` lewat router `9router`; ada preset alternatif `openai`).
+`opencode-go`, langsung ke Kenari/Octa; ada preset alternatif `openai`).
 
 **Role & model aktif (preset `opencode-go`):**
 
 | Role | Fungsi | Model |
 |------|--------|-------|
-| orchestrator | Koordinator: rencana, routing, delegasi | `9router/kenari/deepseek-v4-flash` |
-| oracle | Arsitektur/review, keputusan besar | `9router/sr-prod/opus-2` |
-| explorer | Recon kodebase cepat | `9router/pen-prod/deepseek-v4-flash-0731` |
-| librarian | Riset docs/library eksternal | `9router/kenari/deepseek-v4-flash` |
-| designer | UI/UX & polish visual | `9router/pen-prod/glm-5.2` |
-| fixer | Eksekusi implementasi terbatas | `9router/kenari/gpt-5-6-luna` |
-| observer | Analisis visual (gambar/PDF) | `9router/moyra-prod/moyra/claude-opus-4.8` |
-| council | Konsensus multi-model | `9router/pen-prod/kimi-k3` |
+| orchestrator | Koordinator: rencana, routing, delegasi | `kenari/deepseek-v4-1-flash#max` |
+| oracle | Arsitektur/review, keputusan besar | `octa-labs/claude-opus-5-5` |
+| explorer | Recon kodebase cepat | `kenari/deepseek-v4-1-flash#high` |
+| librarian | Riset docs/library eksternal | `kenari/deepseek-v4-1-flash#high` |
+| designer | UI/UX & polish visual | `octa-labs/gemini-4-carbon` |
+| fixer | Eksekusi implementasi terbatas | `kenari/glm-5-3-flash#max` |
+| observer | Analisis visual (gambar/PDF) | `kenari/gpt-6-luna` |
+| council | Konsensus multi-model | `octa-labs/claude-opus-5-5` |
 
-Council seats: alpha `kenari/glm-5-2`, beta `kenari/kimi-k2-7-code`,
-gamma `kenari/gpt-5-6-luna`, delta `kenari/deepseek-v4-flash`.
+Council seats: alpha `octa-labs/glm-5.3`, beta `octa-labs/gemini-4-carbon`,
+gamma `octa-labs/kimi-k3`, delta `octa-labs/deepseek-v4.1-flash`.
 
 **Cara ganti model**: edit `presets."opencode-go".<role>.model` di
-`config/oh-my-opencode-slim.json` (model id harus terdaftar di `providers.9router` /
-`provider.openai` pada `config/opencode.json.template`), sinkronkan ke live
+`config/oh-my-opencode-slim.json` (model id harus terdaftar di `providers.kenari` /
+`providers.octa-labs`, atau katalog resmi models.dev), sinkronkan ke live
 (`cp config/oh-my-opencode-slim.json ~/.config/opencode/`), lalu **restart OpenCode**.
 Ganti seluruh preset: ubah `"preset": "openai"`. Override sementara:
 `opencode --agent <role> --model <model-id>` / `/model` di sesi.
@@ -372,7 +377,7 @@ Yang berikut ini **tidak tercakup** oleh repo — ia layanan/binary per-host:
 
 | Item | Tujuan | Sumber |
 |------|--------|--------|
-| **Proxy lokal 9router** | `providers.9router.settings.baseURL` = `http://127.0.0.1:20128/v1` — router model default (DeepSeek V4 Flash dll). Berjalan **di mesin**, bukan di config. Windows perlu proxy ini berjalan di port 20128, jika tidak agent/model default tidak akan tersambung. | Instalasi 9router lokal |
+| **Kenari/Octalabs** | Tidak ada proxy lokal. Kenari resmi models.dev (`https://kenari.id/v1`, auth `opencode auth login kenari`), Octalabs custom di `providers.octa-labs` (`https://octalabs.id/v1`, `OCTA_LABS_API_KEY`). | `opencode auth login` / `secrets.env` |
 | **codegraph** | MCP server `codegraph serve --mcp` | lihat https://codegraph.dev — install di Windows |
 | **lerd** | MCP server `lerd mcp` | https://lerd.dev — PHP/Podman dev env; site harus ter-link |
 | **obscura** | MCP server `obscura mcp --stealth --allow-private-network` | binary dari [Releases](https://github.com/h4ckf0r0day/obscura/releases) — diunduh otomatis oleh `setup-linux.sh` / `setup-windows.ps1`. Linux/WSL: `~/.local/bin/obscura` (+ `obscura-worker` di folder yang sama); Windows: `%LOCALAPPDATA%\obscura\bin` lalu masuk user PATH. Manual/override: `OBSCURA_BIN`, versi: `OBSCURA_VERSION`. Detail: `docs/obscura.md` |
@@ -382,55 +387,27 @@ Yang berikut ini **tidak tercakup** oleh repo — ia layanan/binary per-host:
 | **daemon open-design** | MCP server `{{NODE_BIN}} .../apps/daemon/dist/cli.js mcp` | di-clone + di-build oleh setup; systemd user service `open-design-daemon` menjalankan `~/.local/bin/open-design-daemon` di `http://127.0.0.1:34215`. Manual: `systemctl --user start open-design-daemon`. |
 | **phpactor (WSL)** | LSP PHP untuk Zed remote di WSL — dijalankan via container lerd (home composer terpisah `~/.lerd-phpactor` + shim `~/.local/share/lerd/bin/phpactor`) | `lerd/phpactor-wsl.md` |
 
-## 9Router di Windows (native vs WSL)
+## Direct providers (tanpa 9router)
 
-9router adalah **aplikasi Node.js murni** (`os`/`cpu` tidak di-declare di
-package.json), jadi **cross-platform** — bisa di-install di Windows lewat
-`npm i -g 9router`. Yang perlu diperhatikan bukan OS-nya, melainkan **di mana
-`127.0.0.1:20128` itu mengarah**.
+Sejak migrasi, config tidak memakai gateway lokal. Kenari memakai provider resmi
+models.dev (`https://kenari.id/v1`, key dari auth store atau `KENARI_API_KEY`),
+Octalabs memakai `providers.octa-labs` (`https://octalabs.id/v1`,
+`OCTA_LABS_API_KEY`). Karena tidak ada `127.0.0.1:20128`, masalah WSL/NAT dan
+launcher 9router tidak berlaku lagi.
 
-Config memakai `providers.9router.settings.baseURL = http://127.0.0.1:20128/v1`. Masalahnya:
-- Di Linux native → 9router dan OpenCode satu loopback, `127.0.0.1` pasti kena. ✅
-- Di Windows, **WSL2 memakai NAT**: `127.0.0.1` di dalam WSL adalah loopback WSL
-  sendiri, **bukan** loopback Windows. Jadi posisi 9router menentukan.
+## Usage / spend
 
-| Skenario | 9router di mana? | `127.0.0.1:20128` kena? |
-|----------|------------------|--------------------------|
-| **A.** OpenCode native Windows | Windows native | ✅ Ya — satu loopback. Ini yang ditarget `setup-windows.ps1`. |
-| **B.** OpenCode di WSL, 9router native Windows | Windows native | ❌ Tidak — `127.0.0.1` di WSL = loopback WSL, bukan host. Wajib ganti `baseURL` ke IP host Windows (gateway), atau pakai mirrored networking (Windows 11 22H2+). |
-| **C.** OpenCode di WSL, 9router juga di WSL | Di dalam WSL | ✅ Ya — identik dengan Linux, config tidak perlu diubah. |
+`opencode stats` sudah menyediakan cost/token per window. Untuk ringkasan
+harian/3 hari/7 hari/30 hari sekaligus:
 
-Pilihan kerja:
+```bash
+oc-usage                 # tabel semua window
+oc-usage --days 14       # satu window
+oc-usage models 7        # breakdown per model
+oc-usage --json          # machine-readable
+```
 
-- **Skenario C (disarankan untuk pengguna WSL)** — install 9router **di dalam WSL**
-  supaya config tetap valid tanpa perubahan (parity sempurna dengan Linux):
-  ```bash
-  # di dalam WSL
-  npm i -g 9router
-  node "$(npm root -g)/9router/cli.js" --skip-update
-  ```
-  Di mesin yang memakai `lerd node:manage`, `npm i -g` menulis ke prefix lerd,
-  bukan ke nvm. Cek `which -a 9router` bila versi terlihat berbeda dari yang
-  baru di-upgrade — penjelasan lengkap ada di
-  `lerd/README.md#node-yang-dimanage-lerd-vs-cli-global-dari-nvm`.
-- **Skenario A** — OpenCode native Windows + 9router native Windows; tidak perlu
-  mengubah apa pun pada config, hanya pastikan 9router berjalan sebelum membuka opencode.
-- **Skenario B** — kurang ideal: harus mengganti `baseURL` di template ke IP host
-  Windows, yang melanggar prinsip "satu config untuk semua OS".
-
-Catatan menjalankan 9router di WSL: launcher-nya memanggil `killAllAppProcesses`
-setiap start, jadi instance baru akan `kill -9` instance lama. TUI-nya juga
-membaca stdin mentah, jadi harus berjalan di foreground process group — kalau
-tidak, tombol panah gagal dengan `Error: EIO error`. Kedua gejala itu sudah
-dirangkum di `lerd/README.md#node-yang-dimanage-lerd-vs-cli-global-dari-nvm`.
-
-Hal yang tetap perlu diurus per-mesin (di luar repo):
-- **Lisensi/auth 9router** terikat `machine-id` (`~/.9router/machine-id`, `jwt-secret`,
-  `auth/`, `tailscale/`, `tunnel/`, `mitm/`) — Windows butuh registrasi/login sendiri.
-- **API key** di `secrets.env` bisa dipakai ulang, tapi pastikan routing 9router di
-  Windows mengarah ke provider yang sama.
-- Kalau 9router memakai native module (`better-sqlite3`), npm akan ambil prebuilt
-  binary untuk Windows; bila tidak ada prebuild, perlu toolchain build.
+Script: `scripts/oc-usage.mjs` (symlink ke `~/.local/bin/oc-usage`).
 
 ## Mengedit
 

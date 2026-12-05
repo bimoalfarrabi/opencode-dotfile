@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 /**
+ * HISTORICAL — 9router was removed in Dec 2026. Use sync-direct-models.mjs.
+ *
  * fix-9router-variants.mjs — keep 9router's reasoning-effort ladder complete
  *
  * WHY THIS EXISTS

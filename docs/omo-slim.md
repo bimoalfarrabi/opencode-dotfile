@@ -22,14 +22,14 @@ File:
   "preset": "opencode-go",        // preset yang AKTIF (openai | opencode-go)
   "presets": {
     "openai":      { "<role>": { "model": "openai/...", "variant": "...", "skills": [], "mcps": [] } },
-    "opencode-go": { "<role>": { "model": "9router/...",  "variant": "...", "skills": [], "mcps": [] } }
+    "opencode-go": { "<role>": { "model": "kenari/...",  "variant": "...", "skills": [], "mcps": [] } }
   },
   "council": { "presets": { "default": { "alpha": {"model": "kenari/..."}, /* beta, gamma, delta */ } } },
   "disabled_agents": []
 }
 ```
 
-- `preset` — preset aktif (default: `opencode-go`, pakai router `9router`; preset alternatif
+- `preset` — preset aktif (default: `opencode-go`, langsung ke Kenari/Octa; preset alternatif
   `openai` memakai provider OpenAI langsung).
 - `variant` — "lebar konteks" role (opsional): `low` / `medium` / `high` / `xhigh` / `max`.
 - `skills` — skill yang dimuat untuk role (`"*"` = semua, `[]` = tidak ada).
@@ -39,14 +39,14 @@ File:
 
 | Role | Fungsi / kapan dipakai | Model (default aktif) | Variant | Akses |
 |------|------------------------|----------------------|---------|-------|
-| **orchestrator** | Koordinator utama: rencana, routing, delegasi antar role, integrasi hasil. | `9router/kenari/deepseek-v4-flash` | xhigh | semua skill; semua MCP kecuali context7 |
-| **oracle** | Penasihat arsitektur & review: keputusan besar, debugging kompleks, simplifikasi. | `9router/sr-prod/opus-2` | max | skill `simplify` saja |
-| **explorer** | Recon kodebase cepat (lokasi file/simbol/pola) — murah & cepat. | `9router/pen-prod/deepseek-v4-flash-0731` | high | – |
-| **librarian** | Riset dokumentasi/library eksternal (API, contoh, bug). | `9router/kenari/deepseek-v4-flash` | high | MCP `context7`, `gh_grep` |
-| **designer** | UI/UX: layout, styling, polish visual. | `9router/pen-prod/glm-5.2` | – | – |
-| **fixer** | Eksekusi implementasi terbatas (tugas mekanis yang jelas). | `9router/kenari/gpt-5-6-luna` | xhigh | – |
-| **observer** | Analisis visual media (gambar/PDF/screenshot) — hasil terstruktur. | `9router/moyra-prod/moyra/claude-opus-4.8` | – | – |
-| **council** | Konsensus multi-model (sintesis laporan). | `9router/pen-prod/kimi-k3` | – | – |
+| **orchestrator** | Koordinator utama: rencana, routing, delegasi antar role, integrasi hasil. | `kenari/deepseek-v4-1-flash` | max | semua skill; semua MCP kecuali context7 |
+| **oracle** | Penasihat arsitektur & review: keputusan besar, debugging kompleks, simplifikasi. | `octa-labs/claude-opus-5-5` | – | skill `simplify` saja |
+| **explorer** | Recon kodebase cepat (lokasi file/simbol/pola) — murah & cepat. | `kenari/deepseek-v4-1-flash` | high | – |
+| **librarian** | Riset dokumentasi/library eksternal (API, contoh, bug). | `kenari/deepseek-v4-1-flash` | high | MCP `context7`, `gh_grep` |
+| **designer** | UI/UX: layout, styling, polish visual. | `octa-labs/gemini-4-carbon` | – | – |
+| **fixer** | Eksekusi implementasi terbatas (tugas mekanis yang jelas). | `kenari/glm-5-3-flash` | max | – |
+| **observer** | Analisis visual media (gambar/PDF/screenshot) — hasil terstruktur. | `kenari/gpt-6-luna` | – | – |
+| **council** | Konsensus multi-model (sintesis laporan). | `octa-labs/claude-opus-5-5` | – | – |
 
 ### Council seats (multi-model)
 
@@ -55,13 +55,13 @@ Untuk mode council, tiap "kursi" memakai model berbeda (ada di
 
 | Seat | Model |
 |------|-------|
-| alpha | `kenari/glm-5-2` |
-| beta | `kenari/kimi-k2-7-code` |
-| gamma | `kenari/gpt-5-6-luna` |
-| delta | `kenari/deepseek-v4-flash` |
+| alpha | `octa-labs/glm-5.3` |
+| beta | `octa-labs/gemini-4-carbon` |
+| gamma | `octa-labs/kimi-k3` |
+| delta | `octa-labs/deepseek-v4.1-flash` |
 
-> Catatan: model council seat ditulis **tanpa** prefix provider (`kenari/...`), berbeda
-> dari role preset yang memakai prefix (`9router/...` / `openai/...`).
+> Catatan: model council seat memakai prefix provider yang sama seperti role preset
+> (`kenari/...`, `octa-labs/...`, `openai/...`).
 
 ## Cara ganti model
 
@@ -70,15 +70,16 @@ Untuk mode council, tiap "kursi" memakai model berbeda (ada di
 Edit `config/oh-my-opencode-slim.json` → blok `presets."opencode-go".<role>.model`:
 
 ```jsonc
-"fixer": { "model": "9router/kenari/gpt-5-6-luna", "variant": "xhigh" }
+"fixer": { "model": "kenari/glm-5-3-flash", "variant": "max" }
 // ganti menjadi, mis.:
-"fixer": { "model": "9router/kenari/deepseek-v4-flash", "variant": "xhigh" }
+"fixer": { "model": "kenari/deepseek-v4-1-flash", "variant": "high" }
 ```
 
 **Syarat model id**: harus valid untuk provider yang dikonfigurasi. Format
-`<provider>/<model-id>` — untuk `9router/...` model harus ada di
-`provider.9router.models` (lihat `config/opencode.json.template`), untuk `openai/...`
-di `provider.openai.models`. Model yang belum didaftarkan tidak akan dipakai.
+`<provider>/<model-id>` — untuk `kenari/...` model resmi ada di katalog models.dev,
+ekstra ada di `providers.kenari.models`; untuk `octa-labs/...` semua model ada di
+`providers.octa-labs.models` (lihat `config/opencode.json.template`). Model yang belum
+didaftarkan tidak akan dipakai.
 
 ### 2. Ganti seluruh preset (ke OpenAI)
 
@@ -91,7 +92,7 @@ Ubah nilai `"preset"`:
 ### 3. Ganti model council seat
 
 ```jsonc
-"council": { "presets": { "default": { "alpha": { "model": "kenari/glm-5-2" } } } }
+"council": { "presets": { "default": { "alpha": { "model": "octa-labs/glm-5.3" } } } }
 ```
 
 ### 4. Terapkan perubahan
@@ -113,7 +114,7 @@ Ubah nilai `"preset"`:
 ## Tips
 
 - **Biaya/kecepatan**: role "berat" (oracle, council) memakai model besar (opus/kimi);
-  role "ringan" (explorer, librarian, fixer) memakai model murah-cepat (deepseek/gpt-5-6-luna).
+  role "ringan" (explorer, librarian, fixer) memakai model murah-cepat (deepseek/glm-5-3-flash).
   Sesuaikan di sini tanpa menyentuh kode.
 - **Variant** tidak wajib; hilangkan bila tidak perlu mengatur lebar konteks.
 - Simpan perubahan preset di **repo** supaya ikut migrasi (`setup-linux.sh` menyalinnya).

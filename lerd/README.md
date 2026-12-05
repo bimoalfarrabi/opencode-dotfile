@@ -227,6 +227,11 @@ Ini juga penting karena shim `lerd.exe` di Windows memanggil CLI lewat
 
 ## Node yang dimanage lerd vs CLI global dari nvm
 
+> **Catatan (2026-12):** 9router sudah tidak dipakai — OpenCode sekarang langsung
+> ke Kenari/Octa (lihat README utama, bagian “Direct providers”). Contoh 9router
+> di bawah disimpan sebagai studi kasus; prinsip prefix lerd vs nvm tetap berlaku
+> untuk CLI global lain.
+
 `lerd node:manage` menaruh shim `node`, `npm`, dan `npx` di
 `~/.local/share/lerd/bin`, lalu blok PATH di `.zshrc` menaikkannya di atas nvm.
 Shim `npm` itu bukan npm biasa — ia memanggil `lerd npm`, yang menetapkan

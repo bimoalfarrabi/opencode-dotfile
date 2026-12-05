@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 /**
+ * HISTORICAL — 9router was removed in Dec 2026. Use sync-direct-models.mjs.
+ *
  * sync-9router-models.mjs — reconcile 9router model prefixes in OpenCode v2 config
  *
  * Adds the models the gateway's /v1/models reports that the config is missing,
