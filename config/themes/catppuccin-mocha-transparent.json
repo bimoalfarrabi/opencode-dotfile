@@ -50,7 +50,8 @@
         "info": {
           "base": "$hue.cyan.400"
         }
-      }
+      },
+      "selection": "$text.action.primary.$focused"
     },
     "background": {
       "base": "$hue.neutral.900",
@@ -89,7 +90,8 @@
         "info": {
           "base": "$background.base"
         }
-      }
+      },
+      "selection": "$background.action.primary.$focused"
     },
     "border": {
       "base": "#ccd0da"
@@ -159,6 +161,15 @@
             "$hovered": "$background.raised.max"
           }
         }
+      }
+    },
+    "find": {
+      "text": {
+        "current": "$text.action.primary.$focused"
+      },
+      "background": {
+        "match": "$background.raised.max",
+        "current": "$background.action.primary.$focused"
       }
     }
   },
