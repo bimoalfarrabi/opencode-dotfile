@@ -16,3 +16,6 @@ open-design/
 
 # local opencode runtime state (do not sync sessions)
 .local/
+
+# Backup yang dibuat script sync/render (jangan di-commit)
+config/opencode.json.template.bak.*

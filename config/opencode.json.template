@@ -2064,58 +2064,6 @@
             "cache_write": 0.0000035
           }
         },
-        "gpt-5.6-sol": {
-          "name": "gpt-5.6-sol",
-          "limit": {
-            "context": 872000,
-            "output": 128000
-          },
-          "capabilities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": false
-            }
-          },
-          "cost": {
-            "input": 0.02225,
-            "output": 0.11175,
-            "cache_read": 0.002225,
-            "cache_write": 0.028
-          }
-        },
-        "gpt-5.6-terra": {
-          "name": "gpt-5.6-terra",
-          "limit": {
-            "context": 872000,
-            "output": 128000
-          },
-          "capabilities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": false
-            }
-          },
-          "cost": {
-            "input": 0.04488,
-            "output": 0.26862,
-            "cache_read": 0.0044,
-            "cache_write": 0.05588
-          }
-        },
         "gpt-6-astra": {
           "name": "gpt-6-astra",
           "limit": {
@@ -2142,10 +2090,10 @@
             "cache_write": 0.1939
           }
         },
-        "gpt-6-luna:free": {
-          "name": "gpt-6-luna:free",
+        "gpt-6-luna": {
+          "name": "gpt-6-luna",
           "limit": {
-            "context": 872000,
+            "context": 1050000,
             "output": 128000
           },
           "capabilities": {
@@ -2162,37 +2110,10 @@
             }
           },
           "cost": {
-            "input": 0,
-            "output": 0,
-            "cache_read": 0,
-            "cache_write": 0
-          },
-          "disabled": true
-        },
-        "gpt-6-sol": {
-          "name": "gpt-6-sol",
-          "limit": {
-            "context": 872000,
-            "output": 128000
-          },
-          "capabilities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": false
-            }
-          },
-          "cost": {
-            "input": 0.0336,
-            "output": 0.168,
-            "cache_read": 0.00336,
-            "cache_write": 0.042
+            "input": 0.06265,
+            "output": 0.31325,
+            "cache_read": 0.0063,
+            "cache_write": 0.0784
           }
         },
         "gpt-6.1-sol": {
@@ -2479,6 +2400,31 @@
             "cache_write": 0
           }
         },
+        "inkling-2-mini-obliterated": {
+          "name": "inkling-2-mini-obliterated",
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.1125,
+            "output": 0.28125,
+            "cache_read": 0.025,
+            "cache_write": 0
+          }
+        },
         "inkling-2-mini-pi-adapted": {
           "name": "inkling-2-mini-pi-adapted",
           "capabilities": {
@@ -2576,6 +2522,32 @@
             "output": 2,
             "cache_read": 0.04,
             "cache_write": 0
+          }
+        },
+        "kimi-k3.1-pro-uncensored": {
+          "name": "kimi-k3.1-pro-uncensored",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 1,
+            "output": 5,
+            "cache_read": 0.1,
+            "cache_write": 1
           }
         },
         "mimo-v2.6-flash": {
@@ -2783,6 +2755,32 @@
             "input": 0.7,
             "output": 3.5,
             "cache_read": 0.329,
+            "cache_write": 0
+          }
+        },
+        "qwen4-35b-a3b-obliterated": {
+          "name": "qwen4-35b-a3b-obliterated",
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.0975,
+            "output": 0.2925,
+            "cache_read": 0.02,
             "cache_write": 0
           }
         },
@@ -3152,33 +3150,6 @@
             "output": 0.47,
             "cache_read": 0.016,
             "cache_write": 0.2
-          }
-        },
-        "qwen4-35b-a3b-uncensored": {
-          "name": "Qwen4 35B A3B Uncensored",
-          "limit": {
-            "context": 1048576,
-            "output": 131072
-          },
-          "capabilities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": true,
-              "effort": [
-                "low",
-                "medium",
-                "high",
-                "xhigh"
-              ],
-              "toggle": true
-            }
           }
         },
         "solar-mini-4-5:free": {
