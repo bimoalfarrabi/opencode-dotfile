@@ -12,7 +12,7 @@
 #      .zshrc saat ini — hanya disediakan untuk eksperimen)
 #
 # Catatan: .zshrc memuat beberapa path khusus mesin (/home/viasco, $HOME/.bun,
-# $HOME/.local/share/lerd/bin, nvm). Sesuaikan bila username/path beda.
+# $HOME/.local/share/lerd/bin). Sesuaikan bila username/path beda.
 #
 # Usage:
 #   ./setup-zsh.sh            # instal .zshrc + plugin
@@ -114,4 +114,4 @@ if command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/
 fi
 
 log "Selesai. Buka zsh baru (atau: source ~/.zshrc)."
-warn "Jika username bukan /home/viasco, sesuaikan path di $ZSHDIR/.zshrc (bagian PATH, bun, lerd, nvm)."
+warn "Jika username bukan /home/viasco, sesuaikan path di $ZSHDIR/.zshrc (bagian PATH, bun, lerd)."

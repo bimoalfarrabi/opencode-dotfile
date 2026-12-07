@@ -135,7 +135,7 @@ precmd_functions+=(prompt_powershell)
 export PATH="/home/viasco/.local/bin:$PATH"
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
-# Catatan: PATH shim lerd dipasang di bagian bawah, SETELAH nvm di-source.
+# Catatan: PATH shim lerd dipasang di bagian bawah, supaya shim selalu menang.
 
 # ---- Lerd ----
 # Desktop app sekarang jalur Windows (lerd.exe + tray di sana), bukan Flatpak.
@@ -178,19 +178,17 @@ export LS_COLORS="di=1;38;2;137;180;250:ln=38;2;203;166;247:so=38;2;250;179;135:
 fpath=(/home/viasco/.local/share/zsh/site-functions $fpath)
 autoload -Uz compinit && compinit
 
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
-if command -v nvm >/dev/null 2>&1; then
-  if [ -f .nvmrc ]; then nvm use --silent >/dev/null 2>&1; else nvm use --silent default >/dev/null 2>&1; fi
-fi
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+# ---- Node.js ----
+# Tidak ada lagi nvm: versi Node dikelola lerd (mise). `node`, `npm`, `npx`
+# diambil dari shim lerd, diresolusi per-project lewat `.node-version`.
+# Default global 24; project di dalam site lerd mengikuti pin site.
 
-# ---- Lerd shim (HARUS setelah nvm) ----
-# Shim lerd (node, php, composer, mysql, …) harus menang atas nvm, dan hanya
-# boleh muncul SEKALI di $PATH. Buang duplikat lama lalu prepend; diletakkan
-# setelah nvm di-source supaya nvm tidak menimpanya di login bersih.
+# ---- Lerd shim ----
+# Shim lerd (node, npm, npx, php, composer, mysql, …) hanya boleh muncul SEKALI
+# di $PATH dan harus menang atas version manager lain. Buang duplikat lama lalu
+# prepend.
 # Konsekuensi: `npm i -g` lewat shim ini menulis ke node-global milik lerd,
-# bukan ke prefix nvm — lihat lerd/README.md#node-yang-dimanage-lerd-vs-cli-global-dari-nvm.
+# bukan ke prefix nvm — lihat lerd/README.md#node-yang-dimanage-lerd.
 PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '\.local/share/lerd/bin' | paste -sd:)"
 export PATH="/home/viasco/.local/share/lerd/bin:$PATH"
 

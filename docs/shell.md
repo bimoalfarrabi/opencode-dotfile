@@ -86,7 +86,7 @@ cd opencode-dotfile
 ```
 
 Lalu buka zsh baru. Bila username beda dari `/home/viasco`, sesuaikan path
-(`$HOME/.local/bin`, bun, lerd, nvm) di `~/.config/zsh/.zshrc`.
+(`$HOME/.local/bin`, bun, lerd) di `~/.config/zsh/.zshrc`.
 
 ### Windows (PowerShell 7)
 

@@ -8,7 +8,7 @@
  * Path tokens substituted:
  *   {{OPEN_DESIGN_DIR}}  -> absolute path to the open-design repo (open-design/skills,
  *                           design-systems, apps/daemon MCP server)
- *   {{NODE_BIN}}         -> Node executable (nvm default when available)
+ *   {{NODE_BIN}}         -> Node executable (lerd/mise default, else nvm default)
  *   {{REA_MCP_BIN}}      -> rea MCP wrapper (~/.local/bin/rea-mcp[.cmd])
  *   {{AGENTS_SKILLS}}    -> agents skills dir
  *   {{HEADROOM_BIN}}     -> headroom binary path (MCP server; disabled by default)
@@ -34,10 +34,29 @@ const HOME = process.env.HOME
   || process.env.USERPROFILE
   || process.env.HOMEDRIVE + process.env.HOMEPATH;
 
-// Node executable: prefer the nvm default alias so MCP servers spawned by the
-// agent do not inherit an older Node from the caller's PATH. Falls back to the
-// interpreter running this renderer (also covers Windows/nvm-windows).
+// Node executable: prefer the lerd-managed Node so MCP servers spawned by the
+// agent do not inherit an older Node from the caller's PATH. The lerd default
+// version lives in ~/.config/lerd/config.yaml and is installed by mise under
+// ~/.local/share/mise/installs/node. Falls back to the nvm default alias
+// (Windows/nvm-windows), then to the interpreter running this renderer.
 function resolveNodeBin() {
+  try {
+    const cfg = readFileSync(join(HOME, ".config", "lerd", "config.yaml"), "utf8");
+    const block = cfg.match(/(?:^|\n)node:\n((?:[ \t]+.*\n)*)/);
+    const pinned = block && block[1].match(/default_version:\s*"?([\w.-]+)"?/);
+    if (pinned) {
+      // Try the exact version first, then the major (mise keeps a `<major>`
+      // symlink that follows the newest patch of that major).
+      for (const dir of [pinned[1], pinned[1].split(".")[0]]) {
+        const candidate = process.platform === "win32"
+          ? join(HOME, ".local", "share", "mise", "installs", "node", dir, "node.exe")
+          : join(HOME, ".local", "share", "mise", "installs", "node", dir, "bin", "node");
+        if (existsSync(candidate)) return candidate;
+      }
+    }
+  } catch {
+    // lerd not configured, or mise has no Node installed for it yet
+  }
   try {
     const alias = readFileSync(join(HOME, ".nvm", "alias", "default"), "utf8").trim();
     if (alias) {
@@ -106,9 +125,12 @@ const REA_JAVA_HOME = process.env.REA_JAVA_HOME
   || detectVersionedDir([join(HOME, ".jdks"), join(HOME, ".sdkman", "candidates", "java")], "temurin-")
   || detectVersionedDir([join(HOME, ".sdkman", "candidates", "java")], "");
 
-// web-search MCP: a local checkout. Default to <repo>/mcp-servers/web-search-mcp
+// web-search MCP: a local checkout. Default to <repo>/mcp-servers/web-search-mcp,
+// falling back to ~/mcp-servers/web-search-mcp when the repo copy is absent (a
+// machine that keeps the checkout outside the repo). Override via env.
+const WEB_SEARCH_REPO = join(REPO, "mcp-servers", "web-search-mcp");
 const WEB_SEARCH_MCP_DIR = process.env.WEB_SEARCH_MCP_DIR
-  || join(REPO, "mcp-servers", "web-search-mcp");
+  || (existsSync(WEB_SEARCH_REPO) ? WEB_SEARCH_REPO : join(HOME, "mcp-servers", "web-search-mcp"));
 
 // ---- Which config dir? ----------------------------------------------------
 // Windows: %USERPROFILE%\.config\opencode  (same logical location as Linux ~/.config/opencode)

@@ -1,12 +1,11 @@
 #!/bin/sh
 # OpenDesign daemon launcher (systemd user service).
-# Runs the rebuilt daemon on the nvm default Node, which is also the interpreter
+# Runs the rebuilt daemon on lerd-managed Node 24, which is also the interpreter
 # that rebuilt better-sqlite3. Override repo/port with OPEN_DESIGN_DIR /
 # OPEN_DESIGN_PORT if the clone lives elsewhere.
-export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-if [ -s "$NVM_DIR/nvm.sh" ]; then
-  . "$NVM_DIR/nvm.sh"
-  nvm use --silent default >/dev/null 2>&1 || true
-fi
+MISE_NODE="$HOME/.local/share/mise/installs/node/24/bin"
+[ -d "$MISE_NODE" ] || MISE_NODE="$HOME/.local/share/lerd/bin"
+PATH="$MISE_NODE:$PATH"
+export PATH
 REPO="${OPEN_DESIGN_DIR:-$HOME/Koding/opencode-dotfile/open-design}"
 exec node "$REPO/apps/daemon/dist/cli.js" --no-open --port "${OPEN_DESIGN_PORT:-34215}"

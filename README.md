@@ -15,7 +15,8 @@ untuk konfigurasi, skill, dan wiring plugin. Renderer kecil + script setup per-O
 menyalin semuanya ke direktori discovery OpenCode masing-masing mesin, dengan
 mengganti path absolut sesuai sistem operasi.
 
-> Update terakhir: [docs/update-2026-12-02.md](docs/update-2026-12-02.md)
+> Update terakhir: [docs/update-2026-12-07.md](docs/update-2026-12-07.md)
+> (Node dikelola lerd, nvm pensiun). Sebelumnya: [docs/update-2026-12-02.md](docs/update-2026-12-02.md)
 > (Node 24.23, rea 7, OpenDesign 0.27.3 + systemd service).
 
 ## Isi repo
@@ -43,7 +44,8 @@ opencode-dotfiles/
 │   ├── obscura.md              # browser headless Rust untuk MCP: install, wiring, tool, batasan
 │   ├── omo-slim.md             # preset agent/model oh-my-opencode-slim: peran + cara ganti model
 │   ├── devmode.md              # devmode (work/game): perintah, flag, log, batasan, tune-wsl
-│   └── update-2026-12-02.md    # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3
+│   ├── update-2026-12-02.md    # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3
+│   └── update-2026-12-07.md    # catatan migrasi Node ke lerd (nvm pensiun)
 ├── scripts/
 │   ├── addons.mjs              # cek/update binary addon WSL vs rilis GitHub
 │   ├── devmode.ps1             # mode work/game Windows: WSL + Lerd + power plan (docs/devmode.md)
@@ -94,7 +96,7 @@ ke `~/.cache/opencode/node_modules/`.
 | **codegraph** | local | aktif | Grafik pengetahuan kode (`codegraph serve --mcp`) — query simbol/arsitektur. |
 | **lerd** | local | aktif | Lingkungan PHP lokal Podman (`lerd mcp`) — site, service, db, worker, log, profil request. Butuh `lerd` ter-install. |
 | **obscura** | local | aktif | Browser headless Rust (`obscura mcp --stealth --allow-private-network`) — 38 tool: navigate, snapshot, click, fill form, extract, tab, cookie/session, screenshot, PDF. Pengganti headless Chrome yang jauh lebih ringan; `--allow-private-network` agar bisa membuka dev server lokal. Path via token `{{OBSCURA_BIN}}`. Detail: `docs/obscura.md`. |
-| **rea** | local | aktif | Reverse engineering (`npx -y rea-agents@7.0.0 mcp`) via wrapper `~/.local/bin/rea-mcp` — binary, Electron, browser, firmware. Wrapper mengaktifkan nvm default karena rea 7 butuh Node >= 24.22.1. `GHIDRA_INSTALL_DIR`/`JAVA_HOME` via token `{{REA_GHIDRA_DIR}}`/`{{REA_JAVA_HOME}}`; kosong = tool Ghidra mati, sisanya tetap jalan. |
+| **rea** | local | aktif | Reverse engineering (`npx -y rea-agents@7.0.0 mcp`) via wrapper `~/.local/bin/rea-mcp` — binary, Electron, browser, firmware. Wrapper menjalankan Node 24 milik lerd karena rea 7 butuh Node >= 24.22.1. `GHIDRA_INSTALL_DIR`/`JAVA_HOME` via token `{{REA_GHIDRA_DIR}}`/`{{REA_JAVA_HOME}}`; kosong = tool Ghidra mati, sisanya tetap jalan. |
 | **web-search** | local | aktif | Search web lokal (`{{WEB_SEARCH_MCP_DIR}}/dist/index.js`) — checkout `mcp-servers/web-search-mcp`, harus di-build dulu. |
 | **headroom** | local | nonaktif | Dimatikan; path binary via `{{HEADROOM_BIN}}`. |
 
@@ -211,7 +213,7 @@ cd ~/Koding/opencode-dotfiles
 ./setup-linux.sh            # prereqs + tautkan asset + render + clone/build open-design + secrets
 ./setup-linux.sh --prereqs  # hanya install/verifikasi prasyarat
 
-> **Node:** `rea` 7 dan OpenDesign 0.27 butuh **Node >= 24.22.1**. Repo memakai nvm default: `.zshrc` menjalankan `nvm use default` (tetap menghormati `.nvmrc` project), dan renderer memakai `{{NODE_BIN}}` dari nvm default untuk MCP `open-design`/`web-search`.
+> **Node:** `rea` 7 dan OpenDesign 0.27 butuh **Node >= 24.22.1**. Node dikelola lerd (mise): default global 24, project di dalam site lerd dipin lewat `.node-version`. Renderer memakai `{{NODE_BIN}}` (default lerd) untuk MCP `open-design`/`web-search`, dan wrapper `rea-mcp`/`open-design-daemon` memasang Node 24 di depan PATH.
 
 # Lerd di WSL2 — integrasi Windows + tray/toast (jalur utama):
 ./lerd/setup-wsl2.sh
@@ -393,7 +395,7 @@ Yang berikut ini **tidak tercakup** oleh repo — ia layanan/binary per-host:
 | **codegraph** | MCP server `codegraph serve --mcp` | lihat https://codegraph.dev — install di Windows |
 | **lerd** | MCP server `lerd mcp` | https://lerd.dev — PHP/Podman dev env; site harus ter-link |
 | **obscura** | MCP server `obscura mcp --stealth --allow-private-network` | binary dari [Releases](https://github.com/h4ckf0r0day/obscura/releases) — diunduh otomatis oleh `setup-linux.sh` / `setup-windows.ps1`. Linux/WSL: `~/.local/bin/obscura` (+ `obscura-worker` di folder yang sama); Windows: `%LOCALAPPDATA%\obscura\bin` lalu masuk user PATH. Manual/override: `OBSCURA_BIN`, versi: `OBSCURA_VERSION`. Detail: `docs/obscura.md` |
-| **rea** | MCP server `npx -y rea-agents@7.0.0 mcp` via `~/.local/bin/rea-mcp` | Node >= 24.22.1 (nvm default; wrapper mengaktifkannya). Ghidra opsional: set `REA_GHIDRA_DIR` + `REA_JAVA_HOME` saat render (mis. `~/tools/ghidra_*/`, `~/.jdks/temurin-21`) |
+| **rea** | MCP server `npx -y rea-agents@7.0.0 mcp` via `~/.local/bin/rea-mcp` | Node >= 24.22.1 (Node 24 milik lerd dipasang wrapper). Ghidra opsional: set `REA_GHIDRA_DIR` + `REA_JAVA_HOME` saat render (mis. `~/tools/ghidra_*/`, `~/.jdks/temurin-21`) |
 | **web-search** | MCP server `node .../web-search-mcp/dist/index.js` | checkout lokal; set `WEB_SEARCH_MCP_DIR`, lalu `npm install && npm run build` di dalamnya |
 | **headroom** | MCP server (nonaktif secara default) | `~/.local/bin/headroom`; `{{HEADROOM_BIN}}` |
 | **daemon open-design** | MCP server `{{NODE_BIN}} .../apps/daemon/dist/cli.js mcp` | di-clone + di-build oleh setup; systemd user service `open-design-daemon` menjalankan `~/.local/bin/open-design-daemon` di `http://127.0.0.1:34215`. Manual: `systemctl --user start open-design-daemon`. |

@@ -479,7 +479,7 @@ zlib_install() {
 }
 
 # --- user bin wrappers ------------------------------------------------------
-# rea-mcp: activates nvm default before running rea 7 (Node >= 24.22.1).
+# rea-mcp: runs rea 7 on the lerd-managed Node 24 (needs Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
 install_bins() {
   mkdir -p "$HOME/.local/bin"

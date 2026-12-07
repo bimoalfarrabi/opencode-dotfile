@@ -82,11 +82,11 @@ Ketiganya bisa hidup bersama. Flatpak tidak jalan otomatis; buka dengan
 |---|----------|--------|------|
 | 1 | `.wslconfig` | `C:\Users\<user>\.wslconfig` | `[general] instanceIdleTimeout=-1` + `[experimental] hostAddressLoopback=true`. **Tanpa `instanceIdleTimeout=-1` distro dimatikan beberapa detik setelah terminal terakhir ditutup dan semua site ikut mati.** Backup otomatis dibuat. |
 | 2 | `lerd.exe` | `~/.local/bin/lerd.exe` | Sisi Windows: path shim + agent login. **Dibundel di dalam tarball Linux**, tidak ada aset rilis terpisah. |
-| 3 | `lerd node:manage` | `~/.config/lerd/config.yaml` | `node.managed: true`, default 22 — supaya build di shell memakai Node yang sama dengan worker. **Ikut menulis shim `node`/`npm`/`npx` ke `~/.local/share/lerd/bin`, yang membelokkan `npm i -g` ke prefix lerd.** |
+| 3 | `lerd node:manage` | `~/.config/lerd/config.yaml` | `node.managed: true`, default 24 — supaya build di shell memakai Node yang sama dengan worker. **Ikut menulis shim `node`/`npm`/`npx` ke `~/.local/share/lerd/bin`, yang membelokkan `npm i -g` ke prefix lerd.** |
 | 4 | `lerd wsl:setup` | `%LOCALAPPDATA%\lerd\bin` | 19 shim (`lerd.exe`, `php.exe`, `node.exe`, …), `lerd-wsl.conf`, NRPT rule `.test`, firewall Hyper-V `lerd-lan`, agent. |
 
 Langkah 3 bisa dilewati dengan `./setup-wsl2.sh --no-node`; konsekuensinya
-dibahas di [Node yang dimanage lerd vs CLI global dari nvm](#node-yang-dimanage-lerd-vs-cli-global-dari-nvm).
+dibahas di [Node yang dimanage lerd](#node-yang-dimanage-lerd).
 
 `wsl:setup` idempoten dan **tidak** membuat backup `.wslconfig` / `/etc/wsl.conf`
 / `containers.conf` — file ditulis truncating. Karena itu `setup-wsl2.sh`
@@ -186,8 +186,8 @@ mati sampai app dinyalakan lagi. **Quit dari menu tray tidak begitu** —
 ## Shell & PATH
 
 `lerd` memasang shim (`php`, `composer`, `node`, `mysql`, …) di
-`~/.local/share/lerd/bin`. Shim **harus menang** atas nvm/version manager, dan
-hanya boleh muncul **sekali** di `$PATH`.
+`~/.local/share/lerd/bin`. Shim **harus menang** atas version manager apa pun,
+dan hanya boleh muncul **sekali** di `$PATH`.
 
 Pola yang dipakai di `.bashrc`, `.zshrc`, dan `.profile`:
 
@@ -199,8 +199,9 @@ export PATH="/home/viasco/.local/share/lerd/bin:$PATH"
 
 Posisi penting:
 
-- `.zshrc` — blok ini diletakkan **setelah** nvm di-source, kalau tidak nvm
-  menang di login bersih.
+- `.zshrc` — blok ini diletakkan **paling bawah**, setelah semua prepend PATH
+  lain (bun, cargo), supaya shim lerd tetap menang di login bersih. Dulu
+  tujuannya khusus menyalip nvm; nvm sudah tidak di-source lagi.
 - `.profile` — **ini yang memperbaiki `bash -lc`**, karena `.bashrc` punya guard
   interaktif (`case $- in *i*) ;; *) return;; esac`) sehingga login shell
   non-interaktif tidak pernah sampai baris PATH di sana.
@@ -225,24 +226,34 @@ Ini juga penting karena shim `lerd.exe` di Windows memanggil CLI lewat
 
 ---
 
-## Node yang dimanage lerd vs CLI global dari nvm
+## Node yang dimanage lerd
+
+> **Status (2026-12-07):** lerd yang memiliki Node. nvm tidak lagi di-source
+> dari shell — blok `nvm use default` di `.zshrc` sudah dibuang, `~/.nvm` masih
+> ada sebagai rollback. Default global **24**; project di dalam site lerd dipin
+> lewat `.node-version` (`lerd site` action `node`, atau `lerd isolate:node`),
+> mengikuti `node_version` yang sudah tercatat di registry lerd.
 
 > **Catatan (2026-12):** 9router sudah tidak dipakai — OpenCode sekarang langsung
 > ke Kenari/Octa (lihat README utama, bagian “Direct providers”). Contoh 9router
-> di bawah disimpan sebagai studi kasus; prinsip prefix lerd vs nvm tetap berlaku
+> di bawah disimpan sebagai studi kasus; prinsip prefix lerd tetap berlaku
 > untuk CLI global lain.
 
 `lerd node:manage` menaruh shim `node`, `npm`, dan `npx` di
-`~/.local/share/lerd/bin`, lalu blok PATH di `.zshrc` menaikkannya di atas nvm.
+`~/.local/share/lerd/bin`; blok PATH di `.zshrc` menaikkannya ke depan.
 Shim `npm` itu bukan npm biasa — ia memanggil `lerd npm`, yang menetapkan
 `npm_config_prefix=$HOME/.local/share/lerd/node-global`.
+
+Versi di luar site lerd = default global (`~/.local/share/mise/installs/node/<default>`);
+di dalam site = `.node-version` project. Worker lerd (`host: true`) ikut
+memakai pin yang sama lewat `mise exec node@<version>`.
 
 Akibatnya `npm i -g <paket>` punya dua tujuan berbeda, tergantung shim mana yang
 menang saat perintah itu dijalankan:
 
 | Perintah dijalankan dengan | Prefix tujuan | `which <cli>` sesudahnya |
 |---|---|---|
-| Shim lerd menang (`node.managed: true`) | `~/.local/share/lerd/node-global` | `~/.local/share/lerd/bin/<cli>` |
+| Shim lerd menang (`node.managed: true`) — **kondisi aktif** | `~/.local/share/lerd/node-global` | `~/.local/share/lerd/bin/<cli>` |
 | nvm menang (lerd unmanage, atau shell tanpa blok PATH lerd) | `~/.nvm/versions/node/<ver>` | `~/.nvm/versions/node/<ver>/bin/<cli>` |
 
 Dua salinan itu tidak saling mengetahui. CLI yang dipanggil dari terminal
@@ -312,18 +323,17 @@ nohup 9router --tray --skip-update >/tmp/9router.log 2>&1 &
 
 ### Memilih satu pemilik
 
-Supaya hanya ada satu salinan yang dipakai, pilih salah satu:
-
-**lerd yang memiliki Node** — semua `npm i -g` masuk prefix lerd, konsisten
-dengan worker:
+Kondisi aktif sekarang: **lerd yang memiliki Node** — semua `npm i -g` masuk
+prefix lerd, konsisten dengan worker:
 
 ```sh
 lerd node:manage
+lerd node:use 24          # default global; per-site lewat `.node-version`
 9router --version
 ```
 
-**nvm yang memiliki Node** — shim dan versi fnm milik lerd dilepas; `npm i -g`
-kembali ke nvm:
+Kalau harus kembali ke **nvm** (rollback), shim milik lerd dilepas dan
+`npm i -g` kembali ke nvm:
 
 ```sh
 lerd node:unmanage
@@ -420,8 +430,8 @@ systemctl --user restart lerd-ui
 
 ```sh
 bash -lc 'lerd doctor'                 # harus: All checks passed.
-bash -lc 'node -v; php -v | head -1'   # 22.x, 8.5.x (shim lerd; 22.x hanya bila node:manage aktif)
-zsh  -ic 'node -v'                     # 22.x dengan node:manage, versi nvm bila unmanage
+bash -lc 'node -v; php -v | head -1'   # 24.x (default lerd), 8.5.x
+zsh  -ic 'cd ~/Koding/<site> && node -v'   # 22.x — dari `.node-version` pin site
 curl -sS -o /dev/null -w '%{http_code}\n' https://titit.test   # 302/200
 ```
 

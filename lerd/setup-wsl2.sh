@@ -123,9 +123,9 @@ LERD_DIR="$(dirname "$(readlink -f "$LERD_BIN")")"
 "
 
 # --- 3. Node + PATH shell --------------------------------------------------
-# Shim lerd harus menang atas nvm DAN hanya muncul sekali di $PATH. Di zsh
-# blok ini sudah ada di template .zshrc; .bashrc dan .profile tidak punya
-# template di repo, jadi ditulis di sini (idempoten).
+# Shim lerd harus menang atas version manager apa pun DAN hanya muncul sekali
+# di $PATH. Di zsh blok ini sudah ada di template .zshrc; .bashrc dan .profile
+# tidak punya template di repo, jadi ditulis di sini (idempoten).
 install_path_block() {
   local file="$1"
   [ -f "$file" ] || return 0
@@ -143,7 +143,7 @@ install_path_block() {
   cat >> "$file" <<'EOF'
 
 # ---- Lerd shim ----
-# Menang atas nvm/version manager, dan hanya muncul SEKALI di $PATH.
+# Menang atas version manager lain, dan hanya muncul SEKALI di $PATH.
 # Buang duplikat lama lalu prepend. Di .profile ini yang memperbaiki
 # `bash -lc`, karena .bashrc punya guard interaktif dan tidak sampai ke sini.
 PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '\.local/share/lerd/bin' | paste -sd:)"
