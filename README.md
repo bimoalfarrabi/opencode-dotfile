@@ -35,15 +35,18 @@ opencode-dotfiles/
 ├── lerd/                       # Lerd di WSL2 — setup-wsl2.sh, setup-desktop-app.sh (lihat lerd/README.md)
 │   └── phpactor-wsl.md         # LSP phpactor di WSL via container lerd (Zed remote)
 ├── shell/                      # kustomisasi shell: zsh WSL (setup-zsh.sh) + PowerShell profile + tema oh-my-posh
+│   └── bin/                    # wrapper PATH: rea-mcp.cmd, devmode.cmd
 ├── docs/
 │   ├── windows-terminal.md     # kustomisasi Windows Terminal (Catppuccin Mocha) + cara migrasi
 │   ├── shell.md                # kustomisasi shell (zsh WSL + PowerShell 7) + cara migrasi
 │   ├── addons.md               # addon terminal (zoxide, ...)
 │   ├── obscura.md              # browser headless Rust untuk MCP: install, wiring, tool, batasan
 │   ├── omo-slim.md             # preset agent/model oh-my-opencode-slim: peran + cara ganti model
+│   ├── devmode.md              # devmode (work/game): perintah, flag, log, batasan, tune-wsl
 │   └── update-2026-12-02.md    # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3
 ├── scripts/
 │   ├── addons.mjs              # cek/update binary addon WSL vs rilis GitHub
+│   ├── devmode.ps1             # mode work/game Windows: WSL + Lerd + power plan (docs/devmode.md)
 │   └── render-config.mjs       # ubah opencode.json.template → opencode.json (lintas-platform)
 ├── secrets.env.example         # → salin ke secrets.env (git-ignored), isi API key
 ├── setup-linux.sh              # bash: prereqs, tautkan asset, render, clone+build open-design, secrets
@@ -232,6 +235,15 @@ cd C:\path\to\opencode-dotfiles
 > OpenCode secara resmi menyarankan WSL di Windows. Repo ini menargetkan **Windows
 > native** (sesuai cara kamu menginstalnya); direktori config dan discovery skill
 > tetap ter-resolve ke lokasi logis yang sama.
+
+### devmode (work / game mode)
+
+`scripts/devmode.ps1` (wrapper: `devmode.cmd` + salinan `devmode.ps1` di
+`~/.local/bin`) mengatur dua mode untuk mesin Windows + WSL2: `game` mematikan
+VM WSL + Lerd dan pindah ke power plan High Performance; `work` mem-boot
+distro, menjalankan `lerd start`, dan memulihkan power plan sebelumnya.
+Perintah: `devmode game | work | status | toggle`, plus `tune-wsl` untuk
+`.wslconfig`. Detail, flag, dan log: [docs/devmode.md](docs/devmode.md).
 
 ### Secrets (kedua OS)
 

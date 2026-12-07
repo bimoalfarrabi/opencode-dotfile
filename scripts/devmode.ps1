@@ -1,0 +1,901 @@
+#Requires -Version 5.1
+<#
+  devmode.ps1 - Work / Game mode for Windows + WSL2 + Lerd.
+
+  game : stop the Lerd tray, `lerd stop` (graceful), terminate the WSL VM,
+         switch to the High Performance power plan, optionally launch a game.
+  work : boot the distro, wait for systemd, `lerd start`, restore the tray,
+         restore the previous power plan.
+  status : read-only report. Never boots WSL.
+  toggle : the opposite of the last recorded mode.
+  tune-wsl : add autoMemoryReclaim=gradual + sparseVhd=true to .wslconfig.
+
+  State and log live in %LOCALAPPDATA%\devmode (outside the repo).
+
+  Examples:
+    devmode game
+    devmode game -Fast -Launch "steam://rungameid/730"
+    devmode game -AllDistros -DryRun
+    devmode work -Distro Ubuntu-24.04
+    devmode status
+#>
+[CmdletBinding()]
+param(
+  [Parameter(Position = 0)]
+  [ValidateSet('work', 'game', 'status', 'toggle', 'tune-wsl')]
+  [string]$Mode = 'status',
+
+  # Distro name. Default: -Distro, then $env:DEVMODE_DISTRO, then the last
+  # recorded distro, then the WSL default, then the first installed distro.
+  [string]$Distro,
+
+  # wsl --shutdown instead of wsl --terminate <distro>. Frees the VM even when
+  # other distros (Docker Desktop, a second Ubuntu) are still running.
+  [switch]$AllDistros,
+
+  # Skip `lerd stop` and terminate immediately. Faster, less safe for MySQL.
+  [switch]$Fast,
+
+  # Print every step without changing anything.
+  [switch]$DryRun,
+
+  # Do not show the Windows toast.
+  [switch]$NoToast,
+
+  # URI or path opened after game mode is applied, e.g. steam://rungameid/730
+  [string]$Launch,
+
+  # How long `lerd stop` may take before we terminate anyway.
+  [int]$StopTimeoutSec = 20,
+
+  # How long a cold WSL boot / `lerd start` may take.
+  [int]$BootTimeoutSec = 60
+)
+
+$ErrorActionPreference = 'Stop'
+
+# wsl.exe emits UTF-16LE by default, which PowerShell 5.1 turns into garbage.
+$env:WSL_UTF8 = '1'
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+$StateDir  = Join-Path $env:LOCALAPPDATA 'devmode'
+$StatePath = Join-Path $StateDir 'state.json'
+$LogPath   = Join-Path $StateDir 'devmode.log'
+$TrayDir   = Join-Path $env:LOCALAPPDATA 'Lerd\desktop'
+$TrayExe   = Join-Path $TrayDir 'lerd-desktop.exe'
+
+$SchemeHighPerf = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+$SchemeBalanced = '381b4222-f694-41f0-9685-ff5bb260df2e'
+
+$script:Failed = $false
+
+if (-not (Test-Path $StateDir)) {
+  New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+}
+
+# --- output ------------------------------------------------------------------
+
+function Write-Log {
+  param([string]$Message, [ValidateSet('info', 'ok', 'warn', 'error')][string]$Level = 'info')
+
+  if ((Test-Path $LogPath) -and ((Get-Item $LogPath).Length -gt 512KB)) {
+    Move-Item $LogPath "$LogPath.1" -Force -ErrorAction SilentlyContinue
+  }
+
+  $line = '{0} [{1}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Level.ToUpper(), $Message
+  try { Add-Content -Path $LogPath -Value $line -Encoding UTF8 } catch { }
+
+  switch ($Level) {
+    'ok'    { Write-Host "  ok   $Message" -ForegroundColor Green }
+    'warn'  { Write-Host "  warn $Message" -ForegroundColor Yellow }
+    'error' { Write-Host "  fail $Message" -ForegroundColor Red }
+    default { Write-Host "  ..   $Message" -ForegroundColor DarkGray }
+  }
+
+  if ($Level -eq 'error') { $script:Failed = $true }
+}
+
+function Format-Arg {
+  param([string]$Value)
+  if ($Value -match '[\s"]') { return '"' + ($Value -replace '"', '\"') + '"' }
+  return $Value
+}
+
+# Run a native command with a hard timeout. Start-Process is used instead of
+# the call operator because `&` cannot be interrupted.
+#
+# -ReadOnly marks a probe that does not change anything: it still runs under
+# -DryRun, so the report stays truthful.
+function Invoke-WithTimeout {
+  param(
+    [string]$FilePath,
+    [string[]]$Arguments = @(),
+    [int]$TimeoutSec = 30,
+    [switch]$ReadOnly
+  )
+
+  if ($DryRun -and -not $ReadOnly) {
+    $shown = ($Arguments | ForEach-Object { Format-Arg $_ }) -join ' '
+    Write-Log "DRY: $FilePath $shown"
+    return [pscustomobject]@{ TimedOut = $false; ExitCode = 0; Out = ''; Err = ''; Skipped = $true }
+  }
+
+  $outFile = [System.IO.Path]::GetTempFileName()
+  $errFile = [System.IO.Path]::GetTempFileName()
+  $argLine = ($Arguments | ForEach-Object { Format-Arg $_ }) -join ' '
+
+  try {
+    $p = Start-Process -FilePath $FilePath -ArgumentList $argLine -NoNewWindow -PassThru `
+      -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+
+    # Touching .Handle forces PowerShell to cache the process handle. Without
+    # it, .ExitCode can come back $null after WaitForExit() and every
+    # `-ne 0` comparison then reports a false failure.
+    try { $null = $p.Handle } catch { }
+
+    if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+      try { $p.Kill() } catch { }
+      try { [void]$p.WaitForExit(2000) } catch { }
+      return [pscustomobject]@{
+        TimedOut = $true
+        ExitCode = $null
+        Skipped  = $false
+        Out = (Get-Content $outFile -Raw -ErrorAction SilentlyContinue)
+        Err = (Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
+      }
+    }
+
+    return [pscustomobject]@{
+      TimedOut = $false
+      ExitCode = $p.ExitCode
+      Skipped  = $false
+      Out = (Get-Content $outFile -Raw -ErrorAction SilentlyContinue)
+      Err = (Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
+    }
+  }
+  finally {
+    Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue
+  }
+}
+
+# --- state -------------------------------------------------------------------
+
+function Read-State {
+  $defaults = [ordered]@{
+    mode          = $null
+    at            = $null
+    pending       = $false
+    powerPlanWork = $null
+    distro        = $null
+    allDistros    = $false
+  }
+
+  $raw = $null
+  if (Test-Path $StatePath) {
+    try { $raw = Get-Content $StatePath -Raw | ConvertFrom-Json } catch { $raw = $null }
+  }
+
+  # Normalise: a state file written by an older version may lack keys, and
+  # assigning to a missing PSCustomObject property throws under strict-ish hosts.
+  $state = [pscustomobject]@{}
+  foreach ($k in $defaults.Keys) {
+    $v = $defaults[$k]
+    if ($raw -and $raw.PSObject.Properties.Name -contains $k) { $v = $raw.$k }
+    $state | Add-Member -NotePropertyName $k -NotePropertyValue $v
+  }
+  return $state
+}
+
+function Save-State {
+  param($State)
+  # A dry run must not leave a state file behind: `toggle` would then act on a
+  # mode that was never applied.
+  if ($DryRun) { return }
+  try {
+    $State | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
+  } catch {
+    Write-Log "state tidak bisa ditulis: $($_.Exception.Message)" 'warn'
+  }
+}
+
+# --- system probes -----------------------------------------------------------
+
+function Get-MemInfo {
+  $os = Get-CimInstance Win32_OperatingSystem
+  [pscustomobject]@{
+    FreeMB  = [int][math]::Round($os.FreePhysicalMemory / 1024)
+    TotalMB = [int][math]::Round($os.TotalVisibleMemorySize / 1024)
+  }
+}
+
+# Working set of vmmem / vmmemWSL in MB. 0 means the WSL VM is not running,
+# which is the only locale-independent "WSL is off" signal we have.
+function Get-VmmemMB {
+  $procs = Get-Process -Name 'vmmem*' -ErrorAction SilentlyContinue
+  if (-not $procs) { return 0 }
+  $bytes = ($procs | Measure-Object -Property WorkingSet64 -Sum).Sum
+  if (-not $bytes) { return 0 }
+  return [int][math]::Round($bytes / 1MB)
+}
+
+function Get-WslDistros {
+  $raw = & wsl.exe --list --verbose 2>$null
+  if (-not $raw) { return @() }
+
+  # If WSL_UTF8 was ignored (older built-in wsl.exe) the output is UTF-16LE and
+  # decodes with a NUL between every character, which breaks every regex below.
+  $text = (($raw -join "`n") -replace "`0", '')
+  if (-not $text.Trim()) { return @() }
+
+  $rows = @()
+  foreach ($line in ($text -split "`r?`n")) {
+    if (-not $line.Trim()) { continue }
+    $isDefault = $line -match '^\s*\*'
+    $t = ($line -replace '^\s*\*?\s*', '').Trim()
+    $parts = $t -split '\s+'
+    # Header rows have a non-numeric version column, so they drop out here.
+    if ($parts.Count -ge 3 -and $parts[$parts.Count - 1] -match '^\d+$') {
+      $rows += [pscustomobject]@{
+        Name      = $parts[0]
+        State     = $parts[1]
+        Version   = [int]$parts[$parts.Count - 1]
+        IsDefault = $isDefault
+      }
+    }
+  }
+  return $rows
+}
+
+# Names of the distros that are actually running right now. This is the
+# authoritative "is WSL on" signal and, unlike `wsl -d X -- ...`, it never boots
+# anything. Output is empty when the VM is down.
+function Get-RunningDistros {
+  $raw = & wsl.exe --list --running --quiet 2>$null
+  if (-not $raw) { return @() }
+
+  $text = (($raw -join "`n") -replace "`0", '')
+  return @($text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function Resolve-Distro {
+  param($State)
+
+  $available = Get-WslDistros
+  if ($available.Count -eq 0) {
+    Write-Log 'tidak ada distro WSL terpasang (jalankan: wsl --install)' 'error'
+    return $null
+  }
+
+  $candidates = @($Distro, $env:DEVMODE_DISTRO, $State.distro) | Where-Object { $_ }
+  foreach ($c in $candidates) {
+    $hit = $available | Where-Object { $_.Name -eq $c } | Select-Object -First 1
+    if ($hit) { return $hit.Name }
+  }
+
+  $def = $available | Where-Object { $_.IsDefault } | Select-Object -First 1
+  if ($def) { return $def.Name }
+
+  return $available[0].Name
+}
+
+function Get-TrayProcess {
+  # The process name is specific enough; path inspection fails across integrity
+  # levels and adds nothing here.
+  return @(Get-Process -Name 'lerd-desktop' -ErrorAction SilentlyContinue)
+}
+
+# --- power plan --------------------------------------------------------------
+
+function Get-ActivePowerPlan {
+  # powercfg is read-only, so it is safe to query in a dry run and the report
+  # stays truthful.
+  $r = Invoke-WithTimeout 'powercfg.exe' @('/getactivescheme') 15 -ReadOnly
+  if (-not $r.Out) { return $null }
+  $m = [regex]::Match($r.Out, '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+  if ($m.Success) { return $m.Value.ToLower() }
+  return $null
+}
+
+function Set-ActivePowerPlan {
+  param([string]$Guid)
+  if (-not $Guid) { return $false }
+
+  if ($DryRun) {
+    Write-Log "DRY: powercfg /setactive $Guid"
+    return $true
+  }
+
+  $r = Invoke-WithTimeout 'powercfg.exe' @('/setactive', $Guid) 20
+  if ($r.ExitCode -ne 0) {
+    Write-Log "powercfg /setactive $Guid gagal (exit $($r.ExitCode)); plan tetap seperti semula" 'warn'
+    return $false
+  }
+  return $true
+}
+
+# --- toast -------------------------------------------------------------------
+
+# Runs in a child Windows PowerShell: WinRT toast APIs are unavailable in
+# PowerShell 7, and this script may be launched by either host.
+function Show-Toast {
+  param([string]$Title, [string]$Body, [string]$AppId = 'sh.lerd.Lerd')
+
+  if ($NoToast -or $DryRun) { return }
+
+  $script = @'
+param([string]$Title, [string]$Body, [string]$AppId)
+$ErrorActionPreference = 'Stop'
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+[void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+
+$t = [System.Security.SecurityElement]::Escape($Title)
+$b = [System.Security.SecurityElement]::Escape($Body)
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml("<toast><visual><binding template=""ToastGeneric""><text>$t</text><text>$b</text></binding></visual></toast>")
+$toast = New-Object Windows.UI.Notifications.ToastNotification $xml
+
+# An AUMID that was never registered does not throw; the toast just never
+# shows. Fall back to the PowerShell host identity unless the key exists.
+$registered = $false
+try {
+  $key = "HKCU:\Software\Classes\AppUserModelId\$AppId"
+  $registered = Test-Path $key
+} catch { }
+
+$ids = @()
+if ($registered) { $ids += $AppId }
+$ids += '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+
+foreach ($id in $ids) {
+  try {
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show($toast)
+    break
+  } catch { }
+}
+'@
+
+  $tmp = Join-Path $env:TEMP ('devmode-toast-{0}.ps1' -f [guid]::NewGuid().ToString('N'))
+  try {
+    Set-Content -Path $tmp -Value $script -Encoding UTF8
+    $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $toastArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tmp,
+      '-Title', $Title, '-Body', $Body, '-AppId', $AppId) |
+      ForEach-Object { Format-Arg $_ }
+    Start-Process -FilePath $exe -ArgumentList ($toastArgs -join ' ') -WindowStyle Hidden -Wait
+  } catch {
+    Write-Log "toast gagal: $($_.Exception.Message)" 'warn'
+  }
+  finally {
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+  }
+}
+
+# --- mode: game --------------------------------------------------------------
+
+function Invoke-GameMode {
+  param($State)
+
+  $d = Resolve-Distro $State
+  if (-not $d) { return }
+
+  $memBefore = Get-MemInfo
+  Write-Log "game mode: distro=$d allDistros=$($AllDistros.IsPresent) fast=$($Fast.IsPresent)"
+
+  # Record the plan we are leaving so work mode can restore it. Never overwrite
+  # a stored plan with High Performance (running game twice must stay safe).
+  $active = Get-ActivePowerPlan
+  if ($active -and $active -ne $SchemeHighPerf) {
+    $State.powerPlanWork = $active
+  }
+  elseif (-not $State.powerPlanWork) {
+    $State.powerPlanWork = $SchemeBalanced
+  }
+
+  $State.mode       = 'game'
+  $State.at         = (Get-Date).ToString('o')
+  $State.pending    = $true
+  $State.distro     = $d
+  $State.allDistros = [bool]$AllDistros
+  Save-State $State
+
+  # 1. Tray first: it holds the Windows-side lerd agent, and killing it later
+  #    would let the agent wake the distro again.
+  $tray = Get-TrayProcess
+  if ($tray.Count -gt 0) {
+    if ($DryRun) {
+      Write-Log "DRY: stop lerd-desktop.exe (pid $($tray.Id -join ', '))"
+    }
+    else {
+      Write-Log "menutup tray Lerd (pid $($tray.Id -join ', '))"
+      $tray | ForEach-Object { try { Stop-Process -Id $_.Id -Force -ErrorAction Stop } catch { } }
+    }
+  }
+  else {
+    Write-Log 'tray Lerd tidak berjalan'
+  }
+
+  # "WSL is on" is decided by wsl.exe itself: `--list --running` never boots
+  # anything, and vmmem* also belongs to Hyper-V / Sandbox / Docker.
+  $running = Get-RunningDistros
+  $vmWasUp = ($running.Count -gt 0) -or ((Get-VmmemMB) -gt 0)
+
+  if (-not $vmWasUp) {
+    Write-Log 'WSL sudah mati, tidak ada VM yang perlu dihentikan' 'ok'
+  }
+  elseif ($running -notcontains $d) {
+    Write-Log "$d tidak sedang berjalan (VM hidup karena distro lain); melewati lerd stop" 'warn'
+  }
+  else {
+    # 2. Graceful container shutdown before the VM goes away.
+    if ($Fast) {
+      Write-Log 'lerd stop dilewati (-Fast)'
+    }
+    else {
+      Write-Log "lerd stop (maks ${StopTimeoutSec}s)"
+      $r = Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'bash', '-lc', 'lerd stop') $StopTimeoutSec
+      if ($r.Skipped) {
+        # Dry run: the command was not executed, so do not claim it succeeded.
+      }
+      elseif ($r.TimedOut) {
+        Write-Log "lerd stop melewati ${StopTimeoutSec}s, lanjut terminate" 'warn'
+      }
+      elseif ($r.ExitCode -ne 0) {
+        $detail = ($r.Err + $r.Out).Trim()
+        if ($detail.Length -gt 300) { $detail = $detail.Substring(0, 300) }
+        Write-Log "lerd stop exit $($r.ExitCode): $detail" 'warn'
+      }
+      else {
+        Write-Log 'lerd stop selesai' 'ok'
+      }
+
+      # Flush the filesystems before the VM is killed. `lerd stop` returns once
+      # containers are down; a sync here turns a hard kill into a clean one.
+      [void](Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'sync') 30)
+    }
+  }
+
+  # 3. Terminate the VM.
+  if ($AllDistros) {
+    Write-Log 'wsl --shutdown'
+    $r = Invoke-WithTimeout 'wsl.exe' @('--shutdown') 60
+  }
+  elseif ($vmWasUp) {
+    Write-Log "wsl --terminate $d"
+    $r = Invoke-WithTimeout 'wsl.exe' @('--terminate', $d) 60
+  }
+  else {
+    $r = [pscustomobject]@{ TimedOut = $false; ExitCode = 0; Out = ''; Err = ''; Skipped = $true }
+  }
+
+  if ($r.ExitCode -ne 0 -and -not $r.TimedOut -and -not $r.Skipped) {
+    $detail = ($r.Err + $r.Out).Trim()
+    Write-Log "terminate gagal (exit $($r.ExitCode)): $detail" 'error'
+    return
+  }
+
+  # 4. `--terminate <distro>` leaves the VM alive until vmIdleTimeout expires
+  #    (60 s by default), so RAM is not actually free yet. When no distro is
+  #    left running, shut the VM down explicitly. Skipped in a dry run, where
+  #    nothing was actually terminated.
+  if ($vmWasUp -and -not $AllDistros -and -not $DryRun) {
+    $deadline = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $deadline -and (Get-RunningDistros).Count -gt 0) {
+      Start-Sleep -Milliseconds 400
+    }
+
+    if ((Get-RunningDistros).Count -eq 0) {
+      Write-Log 'tidak ada distro tersisa, mematikan VM (wsl --shutdown)'
+      [void](Invoke-WithTimeout 'wsl.exe' @('--shutdown') 60)
+    }
+    else {
+      $left = (Get-RunningDistros) -join ', '
+      Write-Log "VM masih hidup: distro lain berjalan ($left). Pakai -AllDistros untuk mematikan semuanya" 'warn'
+    }
+  }
+
+  # 5. Wait for vmmem to actually go away. This is only a report, not a gate,
+  #    and it is meaningless in a dry run where nothing was terminated.
+  if (-not $DryRun) {
+    $deadline = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $deadline -and (Get-VmmemMB) -gt 0) {
+      Start-Sleep -Milliseconds 500
+    }
+  }
+
+  # Everything past this point changes the machine. A dry run stops here so it
+  # leaves no state behind and does not touch the power plan or launch a game.
+  if ($DryRun) {
+    Write-Log 'dry run: tray, VM, power plan, dan state tidak diubah' 'warn'
+    return
+  }
+
+  # 6. Power plan.
+  if (Set-ActivePowerPlan $SchemeHighPerf) {
+    Write-Log 'power plan: High Performance' 'ok'
+  }
+
+  $State.pending = $false
+  $State.at      = (Get-Date).ToString('o')
+  Save-State $State
+
+  $memAfter = Get-MemInfo
+  $deltaMB  = $memAfter.FreeMB - $memBefore.FreeMB
+  $vmmemNow = Get-VmmemMB
+  $sign     = if ($deltaMB -ge 0) { '+' } else { '' }
+
+  Write-Log "RAM bebas: $($memBefore.FreeMB) MB -> $($memAfter.FreeMB) MB ($sign$deltaMB MB)" 'ok'
+  if ($vmmemNow -gt 0) {
+    Write-Log "VM WSL masih memakai $vmmemNow MB" 'warn'
+  }
+
+  $toastBody = if ($vmmemNow -gt 0) {
+    "Lerd berhenti. VM WSL masih jalan ($vmmemNow MB) - distro lain aktif."
+  }
+  else {
+    "WSL + Lerd berhenti. RAM bebas $($memAfter.FreeMB) MB ($sign$deltaMB MB)."
+  }
+  Show-Toast -Title 'Game mode' -Body $toastBody
+
+  if ($Launch) {
+    Write-Log "membuka $Launch"
+    try { Start-Process $Launch } catch { Write-Log "gagal membuka $Launch : $($_.Exception.Message)" 'warn' }
+  }
+}
+
+# --- mode: work --------------------------------------------------------------
+
+function Invoke-WorkMode {
+  param($State)
+
+  $d = Resolve-Distro $State
+  if (-not $d) { return }
+
+  Write-Log "work mode: distro=$d"
+
+  $State.mode    = 'work'
+  $State.at      = (Get-Date).ToString('o')
+  $State.pending = $true
+  $State.distro  = $d
+  Save-State $State
+
+  # 1. Boot the distro. `true` is a no-op inside; the point is the boot.
+  Write-Log "membangunkan $d (maks ${BootTimeoutSec}s)"
+  $r = Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'true') $BootTimeoutSec
+  if ($r.Skipped) {
+    Write-Log 'dry run: distro tidak dibangunkan. Sisa langkah yang akan dijalankan:' 'warn'
+    Write-Log ("  wsl -d {0} -- systemctl is-system-running --wait" -f $d)
+    Write-Log ("  wsl -d {0} -- bash -lc 'lerd start'" -f $d)
+    Write-Log ("  wsl -d {0} -- bash -lc 'lerd doctor'" -f $d)
+    Write-Log ("  start `"$TrayExe`" --hidden   (bila belum jalan)")
+    Write-Log ("  powercfg /setactive {0}   (hanya bila ada plan tersimpan)" -f $(if ($State.powerPlanWork) { $State.powerPlanWork } else { '<tidak ada>' }))
+    return
+  }
+  if ($r.TimedOut) {
+    Write-Log "distro tidak siap dalam ${BootTimeoutSec}s; coba 'wsl --shutdown' lalu ulangi" 'error'
+    return
+  }
+  if ($r.ExitCode -ne 0) {
+    $detail = ($r.Err + $r.Out).Trim()
+    Write-Log "gagal membangunkan distro (exit $($r.ExitCode)): $detail" 'error'
+    return
+  }
+  Write-Log 'distro jalan' 'ok'
+
+  # 2. systemd is what actually starts the podman quadlets, so wait for it
+  #    instead of trusting that wsl.exe returned. `--wait` blocks inside systemd
+  #    and reports 'offline' immediately when systemd is not PID 1, which is
+  #    worth failing on loudly rather than burning the whole timeout.
+  $s = Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'systemctl', 'is-system-running', '--wait') $BootTimeoutSec
+  $txt = (($s.Out + $s.Err) -replace '\s', '')
+  if ($txt -eq 'offline' -or $txt -match 'Systemhasnotbeenbooted') {
+    Write-Log 'systemd tidak aktif di distro ini; aktifkan dengan [boot] systemd=true di /etc/wsl.conf' 'error'
+    return
+  }
+  if ($txt -eq 'running' -or $txt -eq 'degraded') {
+    Write-Log 'systemd siap' 'ok'
+  }
+  elseif ($s.TimedOut) {
+    Write-Log "systemd belum siap setelah ${BootTimeoutSec}s; lerd mungkin belum jalan" 'warn'
+  }
+  else {
+    Write-Log "systemd melaporkan '$txt'; lanjut saja" 'warn'
+  }
+
+  # 3. Start Lerd. The CLI blocks until the stack is serving.
+  Write-Log 'lerd start'
+  $r = Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'bash', '-lc', 'lerd start') ([math]::Max($BootTimeoutSec, 120))
+  if ($r.TimedOut) {
+    Write-Log ("lerd start timeout; cek manual: wsl -d {0} -- bash -lc 'lerd doctor'" -f $d) 'error'
+  }
+  elseif ($r.ExitCode -ne 0) {
+    $detail = ($r.Err + $r.Out).Trim()
+    if ($detail.Length -gt 400) { $detail = $detail.Substring(0, 400) }
+    Write-Log "lerd start exit $($r.ExitCode): $detail" 'error'
+  }
+  else {
+    Write-Log 'lerd start selesai' 'ok'
+  }
+
+  # 4. Self-check. A warning, not a failure: doctor also reports unrelated issues.
+  #    Skipped with -Fast, which also skips the graceful stop in game mode.
+  if ($Fast) {
+    Write-Log 'lerd doctor dilewati (-Fast)'
+  }
+  else {
+    $r = Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'bash', '-lc', 'lerd doctor') 45
+    $doctor = ($r.Out + $r.Err).Trim()
+    if ($doctor -match 'All checks passed') {
+      Write-Log 'lerd doctor: All checks passed' 'ok'
+    }
+    elseif ($doctor) {
+      $tail = ($doctor -split "`r?`n" | Where-Object { $_ -match '\S' } | Select-Object -Last 6) -join ' | '
+      Write-Log "lerd doctor belum bersih: $tail" 'warn'
+    }
+  }
+
+  # 5. Tray. HKCU Run also starts it at login; skip when already alive.
+  if ((Get-TrayProcess).Count -gt 0) {
+    Write-Log 'tray Lerd sudah jalan'
+  }
+  elseif (-not (Test-Path $TrayExe)) {
+    Write-Log "tray tidak ditemukan di $TrayExe (lewati)" 'warn'
+  }
+  else {
+    Write-Log 'menjalankan tray Lerd'
+    try {
+      Start-Process -FilePath $TrayExe -ArgumentList '--hidden'
+      Write-Log 'tray Lerd jalan' 'ok'
+    }
+    catch {
+      Write-Log "tray gagal dijalankan: $($_.Exception.Message)" 'warn'
+    }
+  }
+
+  # Everything past this point changes the machine.
+  if ($DryRun) {
+    Write-Log 'dry run: tray, power plan, dan state tidak diubah' 'warn'
+    return
+  }
+
+  # 6. Restore the plan that was active before game mode. With no saved plan
+  #    (work mode run on its own, never after a game mode) leave the current
+  #    plan alone: forcing Balanced would be an unrequested change.
+  if (-not $State.powerPlanWork) {
+    Write-Log 'tidak ada power plan tersimpan; plan sekarang dibiarkan'
+  }
+  elseif (Set-ActivePowerPlan $State.powerPlanWork) {
+    Write-Log "power plan dipulihkan ($($State.powerPlanWork))" 'ok'
+  }
+
+  $State.pending = $false
+  $State.at      = (Get-Date).ToString('o')
+  Save-State $State
+
+  Show-Toast -Title 'Work mode' -Body 'WSL + Lerd aktif. Selamat bekerja.'
+}
+
+# --- mode: status ------------------------------------------------------------
+
+function Format-Age {
+  param([string]$Iso)
+  if (-not $Iso) { return 'tidak diketahui' }
+  try {
+    $t = [datetime]::Parse($Iso)
+    $span = (Get-Date) - $t
+    if ($span.TotalMinutes -lt 1) { return 'baru saja' }
+    if ($span.TotalHours -lt 1) { return ('{0} menit lalu' -f [int]$span.TotalMinutes) }
+    if ($span.TotalDays -lt 1) { return ('{0} jam lalu' -f [int]$span.TotalHours) }
+    return ('{0} hari lalu' -f [int]$span.TotalDays)
+  }
+  catch { return $Iso }
+}
+
+function Invoke-Status {
+  param($State)
+
+  Write-Host ''
+  Write-Host '  devmode - status' -ForegroundColor Cyan
+  Write-Host '  ----------------' -ForegroundColor DarkGray
+
+  $modeText = if ($State.mode) { "$($State.mode) ($(Format-Age $State.at))" } else { 'belum pernah dijalankan' }
+  if ($State.pending) { $modeText += '  [perubahan terakhir tidak selesai]' }
+  Write-Host ("  mode terakhir : {0}" -f $modeText)
+
+  $distros = Get-WslDistros
+  if ($distros.Count -eq 0) {
+    Write-Host '  distro        : tidak ada' -ForegroundColor Red
+  }
+  else {
+    $d = Resolve-Distro $State
+    foreach ($item in $distros) {
+      $mark = if ($item.Name -eq $d) { ' *' } else { '' }
+      $def = if ($item.IsDefault) { ' (default)' } else { '' }
+      Write-Host ("  distro        : {0}  {1}{2}{3}" -f $item.Name, $item.State, $def, $mark)
+    }
+  }
+
+  $vmmem = Get-VmmemMB
+  if ($vmmem -gt 0) {
+    Write-Host ("  WSL VM        : aktif ({0} MB)" -f $vmmem) -ForegroundColor Yellow
+  }
+  else {
+    Write-Host '  WSL VM        : mati' -ForegroundColor Green
+  }
+
+  $tray = Get-TrayProcess
+  if ($tray.Count -gt 0) {
+    Write-Host ("  tray Lerd     : jalan (pid {0})" -f ($tray.Id -join ', '))
+  }
+  else {
+    Write-Host '  tray Lerd     : mati' -ForegroundColor Green
+  }
+
+  # Only probe inside WSL when *this* distro is already running. Checking vmmem
+  # alone is not enough: Docker Desktop or another distro can hold the VM up,
+  # and `wsl -d X -- ...` would then boot this one just to read a status.
+  $running = Get-RunningDistros
+  if ($distros.Count -gt 0) { $d = Resolve-Distro $State }
+
+  if ($running -contains $d) {
+    # XDG_RUNTIME_DIR is set explicitly: a non-interactive `bash -lc` from
+    # wsl.exe does not always inherit it, and `systemctl --user` then fails.
+    $probe = 'export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}; ' +
+      "systemctl --user list-units --state=running --no-legend 'lerd-*' | wc -l"
+    $r = Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'bash', '-lc', $probe) 10
+    $units = ($r.Out -replace '\D', '')
+    if ($r.TimedOut) {
+      Write-Host '  unit lerd     : tidak diketahui (timeout)'
+    }
+    elseif ($units) {
+      if ([int]$units -gt 0) {
+        Write-Host ("  unit lerd     : {0} aktif" -f $units) -ForegroundColor Yellow
+      }
+      else {
+        Write-Host '  unit lerd     : tidak ada yang aktif' -ForegroundColor Green
+      }
+    }
+  }
+  elseif ($vmmem -gt 0) {
+    Write-Host '  unit lerd     : distro ini tidak jalan (VM dipakai distro lain)'
+  }
+
+  $plan = Get-ActivePowerPlan
+  $planName = switch ($plan) {
+    $SchemeHighPerf { 'High performance' }
+    $SchemeBalanced { 'Balanced' }
+    'a1841308-3541-4fac-bc81-f71556f20b4a' { 'Power saver' }
+    default { if ($plan) { $plan } else { 'tidak diketahui' } }
+  }
+  Write-Host ("  power plan    : {0}" -f $planName)
+
+  $mem = Get-MemInfo
+  $pct = if ($mem.TotalMB -gt 0) { [int](100 * $mem.FreeMB / $mem.TotalMB) } else { 0 }
+  Write-Host ("  RAM bebas     : {0} MB dari {1} MB ({2}%)" -f $mem.FreeMB, $mem.TotalMB, $pct)
+
+  $wslconfig = Join-Path $env:USERPROFILE '.wslconfig'
+  if (Test-Path $wslconfig) {
+    $text = Get-Content $wslconfig -Raw
+    $reclaim = if ($text -match '(?im)^\s*autoMemoryReclaim\s*=\s*(\S+)') { $Matches[1] } else { 'belum di-set' }
+    $sparse  = if ($text -match '(?im)^\s*sparseVhd\s*=\s*(\S+)') { $Matches[1] } else { 'belum di-set' }
+    Write-Host ("  .wslconfig    : autoMemoryReclaim=$reclaim  sparseVhd=$sparse")
+  }
+  else {
+    Write-Host '  .wslconfig    : tidak ada'
+  }
+
+  Write-Host ("  log           : {0}" -f $LogPath) -ForegroundColor DarkGray
+  Write-Host ''
+}
+
+# --- mode: tune-wsl ----------------------------------------------------------
+
+# Comment-preserving key setter for .wslconfig. WSL reads it as plain text, so
+# ASCII without BOM is the safe encoding.
+function Set-WslConfigKey {
+  param(
+    [string]$Path,
+    [string]$Section,
+    [string]$Key,
+    [string]$Value
+  )
+
+  $lines = New-Object System.Collections.Generic.List[string]
+  if (Test-Path $Path) {
+    foreach ($l in ((Get-Content $Path -Raw) -split "`r?`n")) { [void]$lines.Add($l) }
+  }
+  while ($lines.Count -gt 0 -and -not $lines[$lines.Count - 1].Trim()) {
+    $lines.RemoveAt($lines.Count - 1)
+  }
+
+  $secIdx = -1
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i].Trim() -match ('^\[\s*' + [regex]::Escape($Section) + '\s*\]$')) { $secIdx = $i; break }
+  }
+
+  if ($secIdx -lt 0) {
+    [void]$lines.Add('')
+    [void]$lines.Add("[$Section]")
+    [void]$lines.Add("$Key=$Value")
+  }
+  else {
+    $end = $lines.Count
+    for ($i = $secIdx + 1; $i -lt $lines.Count; $i++) {
+      if ($lines[$i].Trim() -match '^\[') { $end = $i; break }
+    }
+    $found = -1
+    for ($i = $secIdx + 1; $i -lt $end; $i++) {
+      if ($lines[$i].Trim() -match ('^' + [regex]::Escape($Key) + '\s*=')) { $found = $i; break }
+    }
+    if ($found -ge 0) { $lines[$found] = "$Key=$Value" }
+    else { $lines.Insert($end, "$Key=$Value") }
+  }
+
+  # ASCII encoding would silently turn any non-ASCII character into '?', which
+  # corrupts comments and, on a non-ASCII profile path, the file itself. WSL
+  # reads this as plain text, so UTF-8 without BOM is the safe choice.
+  $utf8 = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($Path, (($lines -join "`r`n") + "`r`n"), $utf8)
+}
+
+function Invoke-TuneWsl {
+  $path = Join-Path $env:USERPROFILE '.wslconfig'
+
+  if ($DryRun) {
+    Write-Log "DRY: set [experimental] autoMemoryReclaim=gradual, sparseVhd=true in $path"
+    return
+  }
+
+  if (Test-Path $path) {
+    $backup = "$path.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    Copy-Item $path $backup -Force
+    Write-Log "backup: $backup"
+  }
+  else {
+    Write-Log "membuat $path" 'warn'
+  }
+
+  Set-WslConfigKey -Path $path -Section 'experimental' -Key 'autoMemoryReclaim' -Value 'gradual'
+  Set-WslConfigKey -Path $path -Section 'experimental' -Key 'sparseVhd' -Value 'true'
+
+  Write-Log 'autoMemoryReclaim=gradual: RAM dikembalikan ke Windows setelah idle' 'ok'
+  Write-Log 'sparseVhd=true: disk vhdx tumbuh mengecil lagi (distro baru; yang lama: wsl --manage <distro> --set-sparse true)' 'ok'
+  Write-Log "berlaku setelah: wsl --shutdown" 'warn'
+  Write-Log 'instanceIdleTimeout=-1 tetap kompatibel; VM tidak dimatikan sendiri, hanya memorinya dilepas' 'info'
+}
+
+# --- main --------------------------------------------------------------------
+
+Write-Host ''
+Write-Host '  devmode' -ForegroundColor Cyan
+
+$state = Read-State
+
+switch ($Mode) {
+  'game' { Invoke-GameMode $state }
+  'work' { Invoke-WorkMode $state }
+  'status' { Invoke-Status $state }
+  'tune-wsl' { Invoke-TuneWsl }
+  'toggle' {
+    # A run that ended with pending=true did not finish. Re-running the same
+    # mode is the safe recovery, so toggle does not flip on incomplete state.
+    $next = if ($state.mode -eq 'game') { 'work' } else { 'game' }
+    if ($state.pending -and $state.mode) {
+      $next = $state.mode
+      Write-Log "toggle: $($state.mode) terakhir tidak selesai, mengulang mode itu"
+    }
+    elseif (-not $state.mode) {
+      # No history: the VM tells us where we are, without waking anything.
+      $next = if ((Get-RunningDistros).Count -gt 0) { 'game' } else { 'work' }
+      Write-Log "mode belum tercatat, mendeteksi dari VM: $next"
+    }
+    Write-Log "toggle -> $next"
+    if ($next -eq 'game') { Invoke-GameMode $state } else { Invoke-WorkMode $state }
+  }
+}
+
+Write-Host ''
+if ($script:Failed) {
+  Write-Host '  selesai dengan error. Lihat log di atas.' -ForegroundColor Red
+  exit 1
+}
+exit 0

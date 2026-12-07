@@ -100,6 +100,12 @@ function Invoke-LinkAssets {
   New-Item -ItemType Directory -Force -Path $binDir | Out-Null
   Copy-Item (Join-Path $Repo "shell\bin\rea-mcp.cmd") (Join-Path $binDir "rea-mcp.cmd") -Force
   Write-Step "  ~/.local/bin/rea-mcp.cmd"
+  # devmode.ps1 is copied next to the wrapper so `devmode` works from PATH even
+  # when the repo lives on the WSL filesystem (where a PowerShell script cannot
+  # be launched directly from \\wsl.localhost without signing).
+  Copy-Item (Join-Path $Repo "shell\bin\devmode.cmd") (Join-Path $binDir "devmode.cmd") -Force
+  Copy-Item (Join-Path $Repo "scripts\devmode.ps1") (Join-Path $binDir "devmode.ps1") -Force
+  Write-Step "  ~/.local/bin/devmode.cmd + devmode.ps1"
 }
 
 # --- render opencode.json ----------------------------------------------------

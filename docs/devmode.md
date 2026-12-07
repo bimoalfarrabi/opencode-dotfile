@@ -1,0 +1,122 @@
+# devmode — mode kerja / game (Windows + WSL2 + Lerd)
+
+`scripts/devmode.ps1` mengatur dua mode untuk satu mesin Windows dengan WSL2:
+
+- **game** — menghentikan tray Lerd, menjalankan `lerd stop` (graceful, dengan
+  timeout), mematikan VM WSL, lalu pindah ke power plan *High Performance*.
+  Bisa langsung membuka game/URI dengan `-Launch`.
+- **work** — mem-boot distro WSL, menunggu systemd siap, menjalankan
+  `lerd start`, memulihkan tray Lerd, dan mengembalikan power plan sebelumnya.
+
+`status` hanya membaca laporan tanpa pernah mem-boot WSL. `toggle` menjalankan
+lawan dari mode terakhir yang tercatat. State dan log disimpan di
+`%LOCALAPPDATA%\devmode` (di luar repo).
+
+`setup-windows.ps1` menyalin **dua** file ke `~/.local/bin`: `devmode.cmd`
+(wrapper) dan `devmode.ps1` (script-nya). Itu penting bila repo berada di
+filesystem WSL: PowerShell tidak bisa menjalankan skrip langsung dari
+`\\wsl.localhost\...` tanpa tanda tangan digital, jadi salinan lokal yang
+dipakai. Urutan resolusi wrapper: `DEVMODE_SCRIPT` → `devmode.ps1` di sebelah
+wrapper → `../../scripts/devmode.ps1` (dijalankan dari checkout) →
+`%USERPROFILE%\Koding\opencode-dotfile\scripts\devmode.ps1`.
+
+Setelah mengubah `scripts/devmode.ps1`, salin ulang:
+
+```powershell
+Copy-Item .\scripts\devmode.ps1 "$env:USERPROFILE\.local\bin\devmode.ps1" -Force
+```
+
+Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
+`powershell` (5.1) bila `pwsh` tidak ada.
+
+## Perintah
+
+| Perintah | Efek |
+|----------|------|
+| `devmode game` | Matikan tray + `lerd stop` + hentikan VM WSL + power plan High Performance |
+| `devmode work` | Boot distro + `lerd start` + pulihkan tray + power plan sebelumnya |
+| `devmode status` | Laporan baca-saja (mode terakhir, power plan, isi `.wslconfig`); tidak pernah boot WSL |
+| `devmode toggle` | Jalankan lawan mode terakhir (game ↔ work) |
+| `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
+
+Contoh:
+
+```powershell
+devmode game
+devmode game -Fast -Launch "steam://rungameid/730"
+devmode game -AllDistros -DryRun
+devmode work -Distro Ubuntu-24.04
+devmode status
+```
+
+## Flag
+
+| Flag | Arti |
+|------|------|
+| `-Distro <nama>` | Nama distro WSL. Default: `-Distro`, lalu `$env:DEVMODE_DISTRO`, lalu distro terakhir tercatat, lalu default WSL, lalu distro pertama yang terpasang. |
+| `-AllDistros` | `wsl --shutdown` alih-alih `wsl --terminate <distro>`. Membebaskan VM meski distro lain (Docker Desktop, Ubuntu kedua) masih jalan. |
+| `-Fast` | `game`: lewati `lerd stop` + `sync`, langsung terminate (lebih cepat, kurang aman untuk MySQL/Redis). `work`: lewati `lerd doctor`. |
+| `-DryRun` | Cetak setiap langkah tanpa mengubah apa pun — termasuk tidak menulis `state.json`, tidak menyentuh power plan, tidak mematikan tray/VM. Probe baca-saja (`wsl -l`, `powercfg /getactivescheme`) tetap dijalankan supaya laporannya jujur. |
+| `-NoToast` | Jangan tampilkan toast Windows. |
+| `-Launch <uri>` | URI atau path yang dibuka setelah mode game diterapkan, mis. `steam://rungameid/730`. |
+| `-StopTimeoutSec <n>` | Batas waktu `lerd stop` sebelum di-terminate paksa (default 20). |
+| `-BootTimeoutSec <n>` | Batas waktu boot dingin WSL / `lerd start` (default 60). |
+
+## Environment variable
+
+| Variabel | Dipakai oleh |
+|----------|--------------|
+| `DEVMODE_DISTRO` | Nama distro bawaan saat `-Distro` tidak diberikan. |
+| `DEVMODE_SCRIPT` | Lokasi `devmode.ps1` untuk wrapper `devmode.cmd`, bila kamu tidak memakai salinan di sebelah wrapper dan repo tidak ada di `%USERPROFILE%\Koding\opencode-dotfile`. |
+
+## State dan log
+
+Keduanya di `%LOCALAPPDATA%\devmode`:
+
+- `state.json` — mode terakhir, distro terakhir, power plan sebelumnya.
+- `devmode.log` — log baris-per-baris berformat `waktu [LEVEL] pesan`
+  (`INFO`/`OK`/`WARN`/`ERROR`). Saat melebihi 512 KB, diputar ke
+  `devmode.log.1`.
+
+Bila mode `work` gagal, baca log dari PowerShell:
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\devmode\devmode.log" -Tail 30
+```
+
+Baris `[ERROR]` terakhir biasanya menunjukkan langkah mana yang gagal, misal
+distro tidak siap dalam `-BootTimeoutSec` (saran script: `wsl --shutdown`
+lalu ulangi) atau `lerd start` melebihi batas waktu.
+
+## tune-wsl
+
+Menambah `autoMemoryReclaim=gradual` dan `sparseVhd=true` ke
+`%USERPROFILE%\.wslconfig` tanpa menghapus komentar atau section lain. File
+asli dibackup ke `<path>.bak-<timestamp>` (format `yyyyMMdd-HHmmss`). Perubahan
+berlaku setelah `wsl --shutdown`. Untuk mengembalikan, pulihkan file backup ke
+`.wslconfig` lalu jalankan `wsl --shutdown` lagi.
+
+Perintah ini **idempoten** dan tidak pernah menimpa `.wslconfig` asli saat
+`-DryRun`. `instanceIdleTimeout=-1` (dipasang `lerd/setup-wsl2.sh`) tetap
+kompatibel: VM tidak mematikan dirinya sendiri, hanya melepas RAM setelah idle.
+
+## Power plan
+
+`game` menyimpan plan yang sedang aktif lalu pindah ke High Performance. `work`
+mengembalikannya **hanya bila ada plan tersimpan**; kalau `work` dijalankan
+tanpa pernah `game`, plan sekarang dibiarkan apa adanya.
+
+Satu kasus yang perlu kamu tahu: `game` mencatat plan saat itu. Kalau kamu
+mengganti plan secara manual setelahnya, `work` tetap memulihkan plan yang
+tercatat, bukan plan yang kamu pilih manual.
+
+## Batasan
+
+- Selama game mode, memanggil `lerd` dari sisi Windows mem-bangunkan VM WSL
+  lagi — mode game tidak mengunci apa pun, hanya mematikan VM pada saat itu.
+- `wsl --terminate <distro>` hanya menghentikan satu distro, dan VM-nya sendiri
+  baru benar-benar mati setelah `vmIdleTimeout` (~60 dtk). Script menutup ini:
+  setelah terminate ia memeriksa `wsl -l --running`; kalau kosong, ia menjalankan
+  `wsl --shutdown` supaya RAM benar-benar kembali. Kalau distro lain masih
+  jalan, VM sengaja dibiarkan hidup dan kamu diberi peringatan — pakai
+  `-AllDistros` bila ingin mematikan semuanya.
