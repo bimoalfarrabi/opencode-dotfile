@@ -91,7 +91,7 @@ ke `~/.cache/opencode/node_modules/`.
 | MCP | Tipe | Status | Fungsi |
 |-----|------|--------|--------|
 | **open-design** | local | aktif | Daemon Open Design (`apps/daemon/dist/cli.js`); menyajikan artifact/project design. Dijalankan sebagai systemd user service `open-design-daemon` (`~/.local/bin/open-design-daemon`) di `http://127.0.0.1:34215`. |
-| **needmcp** | remote | aktif | Toko komponen/desain UI (`https://needmcp.com/mcp`), memakai key `{env:NEEDMCP_API_KEY}`. |
+| **needmcp** | remote | aktif | Toko komponen/desain UI (`https://needmcp.com/mcp`), memakai key `{env:NEEDMCP_API_KEY}`. Terdaftar di `mcp.servers.needmcp` dengan `protocol: "legacy"` — lihat [docs/update-2026-12-07.md](docs/update-2026-12-07.md). |
 | **21st** | remote | aktif | Registry komponen React/Tailwind (`https://21st.dev/api/mcp`) — `search`, `get_component`, `get_theme`, bookmarks. Key `{env:TWENTYFIRST_API_KEY}`, dikirim sebagai header `x-api-key`. |
 | **codegraph** | local | aktif | Grafik pengetahuan kode (`codegraph serve --mcp`) — query simbol/arsitektur. |
 | **lerd** | local | aktif | Lingkungan PHP lokal Podman (`lerd mcp`) — site, service, db, worker, log, profil request. Butuh `lerd` ter-install. |

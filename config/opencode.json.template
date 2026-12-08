@@ -31,12 +31,15 @@
         "http://127.0.0.1:34215"
       ]
     },
-    "needmcp": {
-      "type": "remote",
-      "url": "https://needmcp.com/mcp",
-      "enabled": true,
-      "headers": {
-        "X-API-Key": "{env:NEEDMCP_API_KEY}"
+    "servers": {
+      "needmcp": {
+        "type": "remote",
+        "url": "https://needmcp.com/mcp",
+        "enabled": true,
+        "protocol": "legacy",
+        "headers": {
+          "X-API-Key": "{env:NEEDMCP_API_KEY}"
+        }
       }
     },
     "21st": {
