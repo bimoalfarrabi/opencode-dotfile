@@ -401,6 +401,26 @@ bukan DNS global kedua.
 **Catatan kaki**: alias `lerd-dns` di `.zshrc` sudah dihapus — jalankan
 script-nya langsung supaya jelas apa yang dieksekusi.
 
+### `lerd-dns-forwarder.service` terikat IP LAN
+
+`lerd lan expose` memasang `~/.config/systemd/user/lerd-dns-forwarder.service`
+dengan **IP LAN yang di-hardcode** di `ExecStart` (`--listen 192.168.2.x:5300`).
+Ketika IP LAN berubah (DHCP), unit itu gagal dengan
+`bind: cannot assign requested address`, dan `lerd doctor` melaporkannya sebagai
+warning `systemd user session degraded — some units have failed`.
+
+`lerd dns:repair` **tidak** menyembuhkannya — perintah itu hanya menjalankan
+ulang setup DNS. Yang memperbaiki adalah `lerd lan expose`: ia mendeteksi ulang
+IP utama, menulis ulang unit, dan memulai ulang forwarder.
+
+```sh
+lerd doctor                    # ⚠ systemd user session degraded
+systemctl --user --failed      # lerd-dns-forwarder.service
+journalctl --user -u lerd-dns-forwarder -n 5
+lerd lan expose                # unit ditulis ulang dengan IP sekarang
+lerd doctor                    # All checks passed.
+```
+
 ---
 
 ## Update Lerd — dua kanal
