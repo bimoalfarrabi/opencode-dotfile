@@ -14,6 +14,23 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function statsJson(args, attempt = 0) {
+  try {
+    const { stdout } = await run("opencode", ["stats", ...args, "--json"], { maxBuffer: 32 * 1024 * 1024 });
+    return JSON.parse(stdout);
+  } catch (err) {
+    // Service opencode bisa sedang restart (CLI-nya membalas 503 / ECONNRESET
+    // sementara ia respawn `serve --service`). Retry sampai service siap.
+    if (attempt < 4) {
+      await sleep(1000 * (attempt + 1));
+      return statsJson(args, attempt + 1);
+    }
+    throw err;
+  }
+}
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(f);
 const val = (f, d) => {
@@ -28,11 +45,6 @@ const WINDOWS = [
   { id: "30d", label: "30 days", args: ["--days", "30"] },
   { id: "all", label: "Lifetime", args: ["--all"] },
 ];
-
-function statsJson(args) {
-  return run("opencode", ["stats", ...args, "--json"], { maxBuffer: 32 * 1024 * 1024 })
-    .then(({ stdout }) => JSON.parse(stdout));
-}
 
 function tokens(n) {
   if (!Number.isFinite(n)) return "-";
