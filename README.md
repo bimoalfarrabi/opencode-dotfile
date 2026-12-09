@@ -30,6 +30,7 @@ opencode-dotfiles/
 │   ├── tui.json                # pengaktifan plugin
 │   ├── package.json            # dependensi plugin (opencode-ai, caveman, oh-my-openagent, openrtk)
 │   ├── themes/                 # tema TUI (catppuccin-mocha-transparent, dokumen v2)
+│   ├── antislop/              # → ~/.config/antislop/ (Linux) atau %APPDATA%\antislop\ (Windows)
 │   └── skills/                 # 69 skill (termasuk superpowers yang di-vendor)
 ├── agents-skills/              # → ~/.agents/skills/   (75 skill)
 ├── claude-skills/              # → ~/.claude/skills/   (11 skill)

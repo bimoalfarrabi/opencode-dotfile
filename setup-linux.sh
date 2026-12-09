@@ -95,6 +95,19 @@ link_assets() {
   chmod +x "$REPO/scripts/oc-usage.mjs"
   ln -sf "$REPO/scripts/oc-usage.mjs" "$HOME/.local/bin/oc-usage"
 
+  # antislop keeps its mode outside the opencode config dir, under its own path.
+  # Copied only when absent so a mode the user changed later survives setup.
+  log "Linking antislop settings..."
+  mkdir -p "$HOME/.config/antislop"
+  for s in "$REPO/config/antislop"/*.json; do
+    [ -e "$s" ] || continue
+    name="$(basename "$s")"
+    if [ ! -e "$HOME/.config/antislop/$name" ]; then
+      cp "$s" "$HOME/.config/antislop/$name"
+      log "  copied antislop/$name"
+    fi
+  done
+
   log "Installing themes (tui)..."
   if [ -d "$REPO/config/themes" ]; then
     mkdir -p "$CONFIG_DIR/themes"

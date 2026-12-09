@@ -106,6 +106,23 @@ function Invoke-LinkAssets {
   Copy-Item (Join-Path $Repo "shell\bin\devmode.cmd") (Join-Path $binDir "devmode.cmd") -Force
   Copy-Item (Join-Path $Repo "scripts\devmode.ps1") (Join-Path $binDir "devmode.ps1") -Force
   Write-Step "  ~/.local/bin/devmode.cmd + devmode.ps1"
+
+  # antislop keeps its mode outside the opencode config dir: %APPDATA%\antislop,
+  # falling back to ~/.config/antislop when APPDATA is unset. Copied only when
+  # absent so a mode the user changed later survives setup.
+  Write-Step "Copying antislop settings..."
+  $antislopSrc = Join-Path $Repo "config\antislop"
+  if (Test-Path $antislopSrc) {
+    $antislopDst = if ($env:APPDATA) { Join-Path $env:APPDATA "antislop" } else { Join-Path $HOME ".config\antislop" }
+    New-Item -ItemType Directory -Force -Path $antislopDst | Out-Null
+    Get-ChildItem -Path $antislopSrc -Filter "*.json" | ForEach-Object {
+      $target = Join-Path $antislopDst $_.Name
+      if (-not (Test-Path $target)) {
+        Copy-Item $_.FullName $target
+        Write-Step "  copied antislop/$($_.Name)"
+      }
+    }
+  }
 }
 
 # --- render opencode.json ----------------------------------------------------
