@@ -235,7 +235,7 @@ Ini juga penting karena shim `lerd.exe` di Windows memanggil CLI lewat
 > mengikuti `node_version` yang sudah tercatat di registry lerd.
 
 > **Catatan (2026-12):** 9router sudah tidak dipakai — OpenCode sekarang langsung
-> ke Kenari/Octa (lihat README utama, bagian “Direct providers”). Contoh 9router
+> ke Kenari/Octa (lihat README utama, bagian “Providers model”). Contoh 9router
 > di bawah disimpan sebagai studi kasus; prinsip prefix lerd tetap berlaku
 > untuk CLI global lain.
 
