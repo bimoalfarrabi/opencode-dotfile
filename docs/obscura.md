@@ -1,14 +1,15 @@
 # Obscura — mesin browser headless untuk MCP
 
 [Obscura](https://github.com/h4ckf0r0day/obscura) adalah browser engine headless
-yang ditulis dalam **Rust**. Ia menjalankan JavaScript sungguhan lewat **V8**,
-bicara **Chrome DevTools Protocol (CDP)**, dan menyediakan **MCP server** sendiri.
+yang ditulis dalam **Rust**. Mesinnya menjalankan JavaScript sungguhan lewat **V8**
+dan berkomunikasi lewat **Chrome DevTools Protocol (CDP)**, lalu kemampuan itu
+dibungkus sebagai **MCP server** sendiri.
 Repo ini memakainya sebagai pengganti headless Chrome untuk tugas browsing agent:
 buka halaman, snapshot, klik, isi form, ambil teks/markdown, screenshot, PDF.
 
 Ringkasnya: **bukan pengganti Playwright** (Playwright tetap dipakai kalau butuh
-test suite penuh), tapi pengganti *browser-nya* — lebih ringan, tanpa unduhan
-Chromium 300 MB, dan fingerprint-nya sudah dibersihkan.
+test suite penuh), tapi pengganti *browser-nya*. Versinya lebih ringan, tanpa
+unduhan Chromium 300 MB, dan fingerprint-nya sudah dibersihkan.
 
 ## Kenapa dipakai di sini
 
@@ -23,15 +24,15 @@ Chromium 300 MB, dan fingerprint-nya sudah dibersihkan.
 
 Angka di atas diukur di mesin WSL2 (Ubuntu 26.04, 16 core) pada halaman yang sama
 (`news.ycombinator.com` lalu `example.com`), bukan angka brosur. Kesimpulannya:
-**menang di memori dan kesederhanaan, kalah di startup dingin.** Untuk agent yang
-membuka satu-dua halaman per tugas, itu trade-off yang bagus karena browser
-di-reuse sepanjang sesi MCP.
+**menang di memori dan kesederhanaan, tetapi kalah soal startup dingin.** Untuk
+agent yang membuka satu-dua halaman per tugas, itu trade-off yang bagus karena
+browser dipakai ulang sepanjang sesi MCP.
 
 ## Instalasi
 
 ### Linux / WSL2
 
-`setup-linux.sh` sudah menanganinya (idempoten — dilewati kalau `obscura` sudah
+`setup-linux.sh` sudah menanganinya (idempoten, dilewati kalau `obscura` sudah
 ada di PATH):
 
 ```sh
@@ -87,10 +88,11 @@ Entri di `config/opencode.json.template`:
 ```
 
 - `{{OBSCURA_BIN}}` di-resolve `scripts/render-config.mjs`: `~/.local/bin/obscura`
-  kalau ada, kalau tidak nama polos `obscura` (biar PATH yang menentukan — penting
-  di Windows, karena binary-nya `.exe`). Override lewat env `OBSCURA_BIN`.
-- `--stealth` — fingerprint randomization + blokir 3.520 domain tracker/analytics.
-- `--allow-private-network` — **wajib** kalau agent perlu membuka dev server lokal
+  kalau ada, kalau tidak nama polos `obscura` (biar PATH yang menentukan; penting
+  di Windows, karena binary-nya `.exe`), dan nilainya bisa ditimpa lewat env
+  `OBSCURA_BIN`.
+- `--stealth`: fingerprint randomization + blokir 3.520 domain tracker/analytics.
+- `--allow-private-network`: **wajib** kalau agent perlu membuka dev server lokal
   (`http://127.0.0.1:3000`, site lerd `*.test`). Tanpa flag ini SSRF guard menolak
   loopback/RFC1918 secara default:
 
@@ -98,13 +100,13 @@ Entri di `config/opencode.json.template`:
   Error: Access to private/internal IP address 127.0.0.1 is not allowed
   ```
 
-  Kalau tidak butuh, hapus saja flag-nya — lebih aman.
+  Kalau tidak butuh, hapus saja flag-nya karena lebih aman.
 
 Setelah render + restart OpenCode, server muncul di `/mcp` dengan **38 tool**.
 
 ## Tool yang tersedia
 
-Dikelompokkan biar gampang dipilih:
+Dikelompokkan biar gampang memilih:
 
 - **Navigasi**: `browser_navigate`, `browser_back`, `browser_forward`, `browser_reload`
 - **Baca halaman**: `browser_snapshot` (URL + title + ref elemen + teks terlihat),
@@ -122,8 +124,8 @@ Dikelompokkan biar gampang dipilih:
 - **Output**: `browser_screenshot` (PNG), `browser_pdf`
 - **Lain**: `browser_close`
 
-`browser_snapshot` mengembalikan **ref** (`ref=e1-1`) yang dipakai tool interaksi —
-jauh lebih hemat token daripada mengirim HTML penuh.
+`browser_snapshot` mengembalikan **ref** (`ref=e1-1`) yang dipakai tool interaksi,
+sehingga jauh lebih hemat token daripada mengirim HTML penuh.
 
 ## Verifikasi cepat
 
@@ -149,8 +151,9 @@ Hasil uji di mesin ini (`bot.sannysoft.com`):
 | `userAgentData` | brands + platform lengkap |
 | `Function.prototype.toString.call(...)` | `function querySelector() { [native code] }` |
 
-Uji halaman nyata: `react.dev` (SPA, render penuh), `x.com` (halaman login tampil,
-tidak kena bot wall), `github.com` (504 — dari GitHub sendiri, Chromium asli juga 504).
+Uji halaman nyata: `react.dev` (SPA, render penuh) jalan, sedangkan `x.com`
+halaman loginnya tampil dan tidak kena bot wall. `github.com` mengembalikan 504,
+tapi itu dari GitHub sendiri karena Chromium asli juga 504.
 
 ## Pakai sebagai CDP server (Playwright/Puppeteer)
 
@@ -168,25 +171,25 @@ await page.goto('https://example.com');
 ```
 
 Ini **parity API**: kode Playwright yang sudah ada jalan tanpa diubah, hanya
-endpoint-nya yang beda.
+endpoint-nya yang berganti.
 
 ## Batasan & catatan
 
 - **Startup dingin lebih lambat** (V8 init ±3.6 s). Untuk MCP tidak terasa karena
   prosesnya hidup sepanjang sesi; untuk `obscura fetch` sekali pakai, terasa.
-- **Bukan test runner.** Tidak ada `expect`, fixture, atau trace viewer. Kalau butuh
-  E2E test suite, tetap pakai Playwright dengan Chromium.
-- **Rendering lebih sederhana** dari Blink. Halaman dengan CSS sangat rumit, WebGL
-  berat, atau WebRTC bisa tampil beda. Screenshot boleh, jangan jadikan patokan
-  pixel-perfect.
+- **Bukan test runner**, karena tidak ada `expect`, fixture, atau trace viewer.
+  Kalau butuh E2E test suite, tetap pakai Playwright dengan Chromium.
+- **Rendering lebih sederhana** daripada Blink, jadi halaman dengan CSS sangat
+  rumit, WebGL berat, atau WebRTC bisa tampil beda. Screenshot boleh dipakai,
+  tapi jangan jadikan patokan pixel-perfect.
 - **`--allow-private-network` membuka SSRF.** Aktif di config ini demi dev server
-  lokal. Matikan kalau agent hanya perlu internet publik.
+  lokal, tapi matikan kalau agent hanya perlu internet publik.
 - **Tracker blocking bisa merusak situs** yang bergantung pada script analytics-nya
   sendiri. Kalau ada halaman yang gagal render, coba tanpa `--stealth` dulu.
-- **`obey-robots` tidak diaktifkan.** Tambahkan `--obey-robots` kalau scraping situs
-  yang robots.txt-nya jelas.
-- Verifikasi versi: `obscura --version`. Naikkan `OBSCURA_VERSION` saat setup untuk
-  memaksa versi lain (default `0.2.6`).
+- **`obey-robots` tidak diaktifkan** di config ini, jadi tambahkan `--obey-robots`
+  kalau scraping situs yang robots.txt-nya jelas.
+- Verifikasi versi dengan `obscura --version`, lalu naikkan `OBSCURA_VERSION` saat
+  setup supaya versi lain terpasang (default `0.2.6`).
 
 ## Referensi
 

@@ -1,7 +1,7 @@
 # Windows Terminal — kustomisasi (Catppuccin Mocha)
 
 Dokumentasi setup Windows Terminal pada mesin ini, agar mudah direplikasi ke
-mesin baru. Semua pengaturan berada di **satu file JSON** — cukup salin ke mesin
+mesin baru. Semua pengaturan berada di **satu file JSON**, jadi cukup salin ke mesin
 baru (atau tempel bagian yang relevan).
 
 ## Lokasi file
@@ -18,7 +18,7 @@ Di WSL: `/mnt/c/Users/<user>/AppData/Local/Packages/Microsoft.WindowsTerminal_8w
 ## Prasyarat
 
 - **Windows Terminal** (Microsoft Store / winget: `winget install Microsoft.WindowsTerminal`)
-- **FiraCode Nerd Font** — dipakai `profiles.defaults.font.face`; install dari
+- **FiraCode Nerd Font**: dipakai `profiles.defaults.font.face`; install dari
   [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts/releases) (font family: `FiraCode Nerd Font`).
   Font ini juga yang membuat ikon/simbol prompt (mis. `❯`) di zsh tampil benar.
 
@@ -82,17 +82,18 @@ Di WSL: `/mnt/c/Users/<user>/AppData/Local/Packages/Microsoft.WindowsTerminal_8w
 
 | Profil | GUID | Catatan |
 |--------|------|---------|
-| **PowerShell** (default) | `{574e775e-...}` | `defaultProfile` — shell utama |
-| **Ubuntu** (WSL) | `{8ccffa95-...}` | sumber `Microsoft.WSL`; mewarisi defaults Catppuccin — senada dengan prompt zsh (`prompt_powershell`) & LS_COLORS Catppuccin Mocha di `~/.zshrc` |
+| **PowerShell** (default) | `{574e775e-...}` | `defaultProfile`, shell utama |
+| **Ubuntu** (WSL) | `{8ccffa95-...}` | sumber `Microsoft.WSL`; mewarisi defaults Catppuccin sehingga senada dengan prompt zsh (`prompt_powershell`) & LS_COLORS Catppuccin Mocha di `~/.zshrc` |
 | **Laragon** | `{396817ac-...}` | `powershell -NoExit -ExecutionPolicy Bypass -File C:/laragon/usr/laragon.ps1`, startingDirectory `C:\laragon\www`, icon khusus |
 
 ## Cara migrasi ke mesin baru
 
 1. Install Windows Terminal + FiraCode Nerd Font (lihat prasyarat).
-2. Salin `settings.json` lama ke path di atas (GUID profil PowerShell/Ubuntu/Laragon
-   boleh beda di mesin baru — sesuaikan `defaultProfile`).
-   Atau tempel manual: defaults → skema → tema → keybindings (potongan di atas).
-3. Buka Windows Terminal — skema/tema langsung aktif tanpa restart.
+2. Salin `settings.json` lama ke path di atas, atau kalau kamu ingin menyusunnya
+   sendiri, tempel manual potongan di atas dengan urutan defaults → skema → tema →
+   keybindings. GUID profil PowerShell/Ubuntu/Laragon boleh beda di mesin baru, jadi
+   sesuaikan `defaultProfile`.
+3. Buka Windows Terminal, dan skema/tema langsung aktif tanpa restart.
 
 ## Catatan
 
@@ -101,5 +102,5 @@ Di WSL: `/mnt/c/Users/<user>/AppData/Local/Packages/Microsoft.WindowsTerminal_8w
 - `useAcrylic: true` + `opacity: 85` memberi efek transparan; matikan (`false` / opacity 100)
   bila performa render dirasa lambat.
 - Skema/tema Catppuccin Mocha ini senada dengan tema opencode
-  (`config/themes/catppuccin-mocha-transparent.json`) — lihat bagian kustomisasi opencode
+  (`config/themes/catppuccin-mocha-transparent.json`); lihat bagian kustomisasi opencode
   di README utama.

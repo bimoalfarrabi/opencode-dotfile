@@ -7,13 +7,13 @@ penjelasan per role, daftar model aktif, dan cara mengganti model.
 
 Plugin `oh-my-opencode-slim` (diaktifkan lewat `config/tui.json` →
 `"plugin": ["oh-my-opencode-slim"]`) membaca **satu file preset JSON** dan men-generate
-definisi agent + model di OpenCode saat start. Artinya: semua routing role → model
+definisi agent + model di OpenCode saat start. Artinya, semua routing role → model
 dikendalikan dari satu file, bukan per-command.
 
 File:
 - **Source of truth (repo):** `config/oh-my-opencode-slim.json`
 - **Live (dipakai OpenCode):** `~/.config/opencode/oh-my-opencode-slim.json`
-  (disalin oleh `setup-linux.sh` — jaga keduanya sinkron; sesuaikan live bila edit manual).
+  (disalin oleh `setup-linux.sh`, jadi jaga keduanya sinkron; sesuaikan live bila edit manual).
 
 ## Struktur preset
 
@@ -29,11 +29,11 @@ File:
 }
 ```
 
-- `preset` — preset aktif (default: `opencode-go`, langsung ke Kenari/Octa; preset alternatif
+- `preset`: preset aktif (default: `opencode-go`, langsung ke Kenari/Octa; preset alternatif
   `openai` memakai provider OpenAI langsung).
-- `variant` — "lebar konteks" role (opsional): `low` / `medium` / `high` / `xhigh` / `max`.
-- `skills` — skill yang dimuat untuk role (`"*"` = semua, `[]` = tidak ada).
-- `mcps` — MCP servers yang boleh diakses role (`"*"` = semua, `"!context7"` = kecualikan).
+- `variant`: "lebar konteks" role (opsional), isinya `low` / `medium` / `high` / `xhigh` / `max`.
+- `skills`: skill yang dimuat untuk role (`"*"` = semua, `[]` = tidak ada).
+- `mcps`: MCP servers yang boleh diakses role (`"*"` = semua, `"!context7"` = kecualikan).
 
 ## Peran (role) & model aktif — preset `opencode-go`
 
@@ -41,11 +41,11 @@ File:
 |------|------------------------|----------------------|---------|-------|
 | **orchestrator** | Koordinator utama: rencana, routing, delegasi antar role, integrasi hasil. | `kenari/deepseek-v4-1-flash` | max | semua skill; semua MCP kecuali context7 |
 | **oracle** | Penasihat arsitektur & review: keputusan besar, debugging kompleks, simplifikasi. | `octa-labs/claude-opus-5-5` | – | skill `simplify` saja |
-| **explorer** | Recon kodebase cepat (lokasi file/simbol/pola) — murah & cepat. | `kenari/deepseek-v4-1-flash` | high | – |
+| **explorer** | Recon kodebase cepat (lokasi file/simbol/pola), murah dan cepat. | `kenari/deepseek-v4-1-flash` | high | – |
 | **librarian** | Riset dokumentasi/library eksternal (API, contoh, bug). | `kenari/deepseek-v4-1-flash` | high | MCP `context7`, `gh_grep` |
 | **designer** | UI/UX: layout, styling, polish visual. | `octa-labs/gemini-4-carbon` | – | – |
 | **fixer** | Eksekusi implementasi terbatas (tugas mekanis yang jelas). | `kenari/glm-5-3-flash` | max | – |
-| **observer** | Analisis visual media (gambar/PDF/screenshot) — hasil terstruktur. | `kenari/gpt-6-luna` | – | – |
+| **observer** | Analisis visual media (gambar/PDF/screenshot) dengan hasil terstruktur. | `kenari/gpt-6-luna` | – | – |
 | **council** | Konsensus multi-model (sintesis laporan). | `octa-labs/claude-opus-5-5` | – | – |
 
 ### Council seats (multi-model)
@@ -60,7 +60,7 @@ Untuk mode council, tiap "kursi" memakai model berbeda (ada di
 | gamma | `octa-labs/kimi-k3` |
 | delta | `octa-labs/deepseek-v4.1-flash` |
 
-> Catatan: model council seat memakai prefix provider yang sama seperti role preset
+> Catatan: model council seat memakai prefix provider yang sama dengan role preset
 > (`kenari/...`, `octa-labs/...`, `openai/...`).
 
 ## Cara ganti model
@@ -75,11 +75,11 @@ Edit `config/oh-my-opencode-slim.json` → blok `presets."opencode-go".<role>.mo
 "fixer": { "model": "kenari/deepseek-v4-1-flash", "variant": "high" }
 ```
 
-**Syarat model id**: harus valid untuk provider yang dikonfigurasi. Format
-`<provider>/<model-id>` — untuk `kenari/...` model resmi ada di katalog models.dev,
-ekstra ada di `providers.kenari.models`; untuk `octa-labs/...` semua model ada di
-`providers.octa-labs.models` (lihat `config/opencode.json.template`). Model yang belum
-didaftarkan tidak akan dipakai.
+**Syarat model id**: harus valid untuk provider yang dikonfigurasi, yaitu format
+`<provider>/<model-id>` dengan aturan berikut: untuk `kenari/...`, model resmi ada
+di katalog models.dev dan ekstra ada di `providers.kenari.models`; untuk
+`octa-labs/...`, semua model ada di `providers.octa-labs.models` (lihat
+`config/opencode.json.template`). Model yang belum didaftarkan tidak akan dipakai.
 
 ### 2. Ganti seluruh preset (ke OpenAI)
 
@@ -102,8 +102,10 @@ Ubah nilai `"preset"`:
    cp config/oh-my-opencode-slim.json ~/.config/opencode/oh-my-opencode-slim.json
    # atau jalankan ulang setup: ./setup-linux.sh   (menyalin config)
    ```
-2. **Restart OpenCode** — plugin membaca preset saat start (perubahan tidak hot-reload).
-3. Verifikasi: panggil role tertentu (`/agent fixer`, dst.) dan cek model di baris prompt.
+2. **Restart OpenCode** karena plugin membaca preset saat start (perubahan tidak
+   hot-reload).
+3. Verifikasi: panggil role tertentu (`/agent fixer` dan seterusnya), lalu cek
+   model di baris prompt.
 
 ### Override sementara (tanpa mengedit preset)
 
@@ -113,8 +115,9 @@ Ubah nilai `"preset"`:
 
 ## Tips
 
-- **Biaya/kecepatan**: role "berat" (oracle, council) memakai model besar (opus/kimi);
-  role "ringan" (explorer, librarian, fixer) memakai model murah-cepat (deepseek/glm-5-3-flash).
-  Sesuaikan di sini tanpa menyentuh kode.
-- **Variant** tidak wajib; hilangkan bila tidak perlu mengatur lebar konteks.
+- **Biaya/kecepatan**: role "berat" (oracle, council) memakai model besar (opus/kimi),
+  sedangkan role "ringan" (explorer, librarian, fixer) memakai model murah-cepat
+  (deepseek/glm-5-3-flash), dan semuanya bisa disesuaikan di sini tanpa menyentuh
+  kode.
+- **Variant** tidak wajib, jadi hilangkan bila tidak perlu mengatur lebar konteks.
 - Simpan perubahan preset di **repo** supaya ikut migrasi (`setup-linux.sh` menyalinnya).

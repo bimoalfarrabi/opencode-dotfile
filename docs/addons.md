@@ -1,12 +1,13 @@
 # Addon Terminal
 
 Daftar addon CLI yang dipakai di WSL (Linux) dan Windows. Setiap addon
-di-install di kedua sisi bila memungkinkan, lalu di-wire ke shell masing-masing.
+dipasang di kedua sisi bila memungkinkan, lalu disambungkan ke shell masing-masing.
 
 ## zoxide — smart `cd`
 
 [zoxide](https://github.com/ajeetdsouza/zoxide) menyimpan direktori yang sering
-dikunjungi dan memungkinkan lompat dengan pola parsial.
+dikunjungi supaya lompat ke sana bisa dilakukan hanya dengan mengetik sebagian
+namanya.
 
 | Platform | Instalasi | Init shell |
 |----------|-----------|------------|
@@ -14,7 +15,7 @@ dikunjungi dan memungkinkan lompat dengan pola parsial.
 | Windows | `winget install --id ajeetdsouza.zoxide -e` | `shell/powershell/Microsoft.PowerShell_profile.ps1`: `Invoke-Expression (& { (zoxide init powershell \| Out-String) })` |
 
 `setup-linux.sh` mengunduh rilis resmi (pin `ZOXIDE_VERSION`, default `0.10.0`)
-ke `~/.local/bin`. `setup-windows.ps1` memanggil `winget` bila zoxide belum ada.
+ke `~/.local/bin`. `setup-windows.ps1` memanggil `winget` kalau zoxide belum ada.
 
 Dipakai:
 
@@ -47,7 +48,7 @@ dan completion. Di WSL dipadukan dengan `fzf-tab`; di Windows dengan modul
 | WSL/Linux | clone `~/.fzf` + binary rilis `~/.fzf/bin/fzf` (0.75.0) | `shell/zsh/.zshrc`: `key-bindings.zsh`, `completion.zsh`, `fzf-tab` |
 | Windows | `winget install --id junegunn.fzf -e` (0.75.0) | profil PS7/PS5: `Import-Module PSFzf` + `Set-PsFzfOption` |
 
-`setup-zsh.sh` meng-clone fzf + `fzf-tab` dan memasang binary prebuilt.
+`setup-zsh.sh` meng-clone fzf + `fzf-tab`, lalu memasang binary prebuilt.
 `setup-windows.ps1` menginstal fzf lewat winget dan modul `PSFzf` dari PSGallery.
 
 Update:
@@ -64,8 +65,8 @@ winget upgrade --id junegunn.fzf
 Update-Module PSFzf
 ```
 
-Pintasan: `Ctrl+T` (file), `Ctrl+R` (history), `Alt+C` (cd), `**<Tab>`
-(fuzzy completion). `zi` dari zoxide memakai fzf untuk pemilihan interaktif.
+Pintasan: `Ctrl+T` (file), `Ctrl+R` (history), `Alt+C` (cd), dan `**<Tab>` untuk
+(fuzzy completion). `zi` dari zoxide juga memakai fzf, yaitu untuk pemilihan interaktif.
 
 ## ripgrep — pencarian teks rekursif
 
@@ -102,7 +103,7 @@ winget upgrade --id BurntSushi.ripgrep.MSVC
 ## tldr — contoh perintah ringkas
 
 [tldr-pages](https://github.com/tldr-pages/tldr) menyediakan contoh perintah
-komunitas. Client yang dipakai: **tlrc** (Rust, resmi), bukan client Node.
+buatan komunitas. Client yang dipakai: **tlrc** (Rust, resmi), bukan client Node.
 
 | Platform | Instalasi | Cache |
 |----------|-----------|-------|
@@ -110,7 +111,7 @@ komunitas. Client yang dipakai: **tlrc** (Rust, resmi), bukan client Node.
 | Windows | `winget install --id tldr-pages.tlrc -e` (tlrc 1.13.1) | `%LOCALAPPDATA%\tlrc` |
 
 `setup-linux.sh` mengunduh rilis resmi (pin `TLRC_VERSION`, default `1.13.1`);
-`setup-windows.ps1` memanggil winget. Setelah install, isi cache sekali dengan
+`setup-windows.ps1` memanggil winget. Setelah dipasang, isi cache sekali dengan
 `tldr --update` (sekitar 3 MB, 7.700+ halaman). Cache diperbarui otomatis
 setiap ~14 hari; `tldr --offline` memaksa tidak menyentuh jaringan.
 
@@ -133,14 +134,14 @@ Update:
 winget upgrade --id tldr-pages.tlrc
 ```
 
-Kedua platform punya cache terpisah, jadi `tldr --update` dijalankan sekali di
+Kedua platform punya cache terpisah, jadi `tldr --update` perlu dijalankan sekali di
 masing-masing.
 
 ## Atuin — riwayat shell
 
 [Atuin](https://github.com/atuinsh/atuin) mengganti riwayat shell dengan SQLite
-lokal, pencarian fuzzy (`Ctrl-R`), dan statistik. Sync antar-mesin bersifat
-**opt-in**; tanpa akun, semuanya tetap lokal.
+lokal, pencarian fuzzy (`Ctrl-R`), dan statistik. Sync antar-mesin hanya jalan kalau
+diaktifkan (**opt-in**); tanpa akun, semuanya tetap disimpan secara lokal.
 
 | Platform | Instalasi | Init | Data |
 |----------|-----------|------|------|
@@ -153,8 +154,8 @@ user PATH.
 
 ### Theme Catppuccin Mocha
 
-File theme disimpan di repo: `shell/atuin/themes/catppuccin-mocha-mauve.toml`.
-Setup menyalinnya ke `~/.atuin/themes/` (Windows:
+File theme disimpan di repo: `shell/atuin/themes/catppuccin-mocha-mauve.toml`,
+dan setup menyalinnya ke `~/.atuin/themes/` (Windows:
 `%USERPROFILE%\.atuin\themes\`). Aktifkan di `config.toml`:
 
 ```toml
@@ -162,12 +163,12 @@ Setup menyalinnya ke `~/.atuin/themes/` (Windows:
 name = "catppuccin-mocha-mauve"
 ```
 
-Catppuccin default accent adalah **mauve**. Accent lain (blue, green, peach, …)
-tersedia di repo `catppuccin/atuin`; ganti nama file dan nilai `name` sesuai
+Catppuccin memakai accent default **mauve**, sedangkan accent lain (blue, green,
+peach, …) ada di repo `catppuccin/atuin`. Ganti nama file dan nilai `name` sesuai
 selera.
 
-Binding default: **Ctrl-R** dan **Up Arrow** diarahkan ke Atuin. Ini menggantikan
-binding Ctrl-R milik fzf/PSFzf; `Ctrl-T` (file) dan `Alt-C` (cd) dari fzf tetap
+Binding default: **Ctrl-R** dan **Up Arrow** diarahkan ke Atuin, jadi binding
+Ctrl-R milik fzf/PSFzf ikut tergantikan; `Ctrl-T` (file) dan `Alt-C` (cd) dari fzf tetap
 aktif. Kalau ingin mempertahankan Ctrl-R fzf:
 `atuin init zsh --disable-ctrl-r` (zsh) atau
 `atuin init powershell --disable-ctrl-r` (PowerShell). Flag `--disable-up-arrow`
@@ -239,9 +240,7 @@ transformasi, dan query data JSON. Tidak perlu init shell.
 | Windows | `winget install --id jqlang.jq -e` (1.8.2) | shim `%LOCALAPPDATA%\Microsoft\WinGet\Links\jq.exe` |
 
 `setup-linux.sh` mengunduh binary resmi (pin `JQ_VERSION`, default `1.8.2`);
-`setup-windows.ps1` memanggil winget.
-
-Contoh:
+`setup-windows.ps1` memanggil winget. Contoh pemakaiannya:
 
 ```bash
 jq . file.json                    # pretty-print
@@ -264,7 +263,8 @@ winget upgrade --id jqlang.jq
 
 [zlib](https://github.com/heartleo/zlib) adalah CLI/TUI untuk mencari dan
 mengunduh buku dari Z-Library, plus kirim ke Kindle/WeRead dan integrasi agent.
-Ini bukan library kompresi `zlib`.
+Nama ini bukan library kompresi `zlib` yang biasa dikenal, dan keduanya tidak
+ada hubungannya.
 
 | Platform | Instalasi | Catatan |
 |----------|-----------|---------|
@@ -272,7 +272,7 @@ Ini bukan library kompresi `zlib`.
 | Windows | `winget install --id heartleo.zlib --exact` (0.0.16) | shim `%LOCALAPPDATA%\Microsoft\WinGet\Links\zlib.exe` |
 
 `setup-linux.sh` mengunduh rilis resmi (pin `ZLIB_VERSION`, default `0.0.16`);
-`setup-windows.ps1` memanggil winget. Tidak ada init shell.
+`setup-windows.ps1` memanggil winget, dan keduanya tidak butuh init shell.
 
 Alur awal (kredensial diisi sendiri oleh pengguna, tidak disimpan di repo):
 
@@ -306,12 +306,12 @@ node scripts/addons.mjs update --dry-run       # preview saja
 ```
 
 - `check` membandingkan versi terpasang dengan rilis GitHub terbaru, lalu
-  mencetak tabel. Exit code `1` bila ada update/addon belum terpasang (cocok
-  untuk cron/CI).
+  mencetak tabel. Exit code `1` bila ada addon yang belum terpasang atau yang
+  perlu update (cocok untuk cron/CI).
 - `update` mengunduh ulang binary resmi ke `~/.local/bin` (plus completion/man
   bila ada). fzf memakai `git pull` + `install --bin`; Atuin dan lazygit
-  meregenerasi completion.
-- GitHub API tanpa token dibatasi 60 request/jam. Set `GITHUB_TOKEN` bila ingin
+  membuat ulang completion-nya.
+- GitHub API tanpa token dibatasi 60 request/jam, jadi set `GITHUB_TOKEN` kalau ingin
   cek lebih sering.
 - Versi yang di-pin di `setup-linux.sh` (`ZOXIDE_VERSION`, `RIPGREP_VERSION`,
   dst.) adalah baseline untuk instalasi baru; checker/updater selalu memakai
@@ -328,4 +328,4 @@ Update-Module PSFzf                              # modul PSFzf
 ID addon: `ajeetdsouza.zoxide`, `junegunn.fzf`, `BurntSushi.ripgrep.MSVC`,
 `tldr-pages.tlrc`, `Atuinsh.Atuin`, `JesseDuffield.lazygit`, `jqlang.jq`,
 `heartleo.zlib`. `winget upgrade` hanya menampilkan paket yang punya update;
-`--include-unknown` ikut menampilkan versi yang belum dikenali.
+`--include-unknown` ikut menampilkan versi yang belum dikenal.

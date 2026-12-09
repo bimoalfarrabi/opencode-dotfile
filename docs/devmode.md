@@ -2,24 +2,25 @@
 
 `scripts/devmode.ps1` mengatur dua mode untuk satu mesin Windows dengan WSL2:
 
-- **game** — menghentikan tray Lerd, menjalankan `lerd stop` (graceful, dengan
+- **game**: menghentikan tray Lerd, menjalankan `lerd stop` (graceful, dengan
   timeout), mematikan VM WSL, pindah ke power plan *High Performance*, dan
-  mengubah efek visual Windows ke *Adjust for best performance*.
-  Bisa langsung membuka game/URI dengan `-Launch`.
-- **work** — mem-boot distro WSL, menunggu systemd siap, menjalankan
+  mengubah efek visual Windows ke *Adjust for best performance*. Lewat flag
+  `-Launch` kamu bisa langsung membuka game atau URI.
+- **work**: mem-boot distro WSL, menunggu systemd siap, menjalankan
   `lerd start`, memulihkan tray Lerd, mengembalikan power plan sebelumnya, dan
   mengembalikan efek visual ke *Let Windows choose what's best for my computer*.
 
-`status` hanya membaca laporan tanpa pernah mem-boot WSL. `toggle` menjalankan
-lawan dari mode terakhir yang tercatat. State dan log disimpan di
-`%LOCALAPPDATA%\devmode` (di luar repo).
+`status` tidak pernah mem-boot WSL karena tugasnya hanya membaca laporan.
+Sementara `toggle` menjalankan lawan dari mode terakhir yang tercatat. State
+dan log disimpan di `%LOCALAPPDATA%\devmode` (di luar repo).
 
 `setup-windows.ps1` menyalin **dua** file ke `~/.local/bin`: `devmode.cmd`
 (wrapper) dan `devmode.ps1` (script-nya). Itu penting bila repo berada di
 filesystem WSL: PowerShell tidak bisa menjalankan skrip langsung dari
-`\\wsl.localhost\...` tanpa tanda tangan digital, jadi salinan lokal yang
-dipakai. Urutan resolusi wrapper: `DEVMODE_SCRIPT` → `devmode.ps1` di sebelah
-wrapper → `../../scripts/devmode.ps1` (dijalankan dari checkout) →
+`\\wsl.localhost\...` tanpa tanda tangan digital, jadi yang dipakai adalah
+salinan lokalnya. Wrapper mencari `devmode.ps1` dengan urutan ini:
+`DEVMODE_SCRIPT` → `devmode.ps1` di sebelah wrapper →
+`../../scripts/devmode.ps1` (dijalankan dari checkout) →
 `%USERPROFILE%\Koding\opencode-dotfile\scripts\devmode.ps1`.
 
 Setelah mengubah `scripts/devmode.ps1`, salin ulang:
@@ -29,7 +30,7 @@ Copy-Item .\scripts\devmode.ps1 "$env:USERPROFILE\.local\bin\devmode.ps1" -Force
 ```
 
 Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
-`powershell` (5.1) bila `pwsh` tidak ada.
+`powershell` (5.1) bila `pwsh` tidak ada di mesinmu.
 
 ## Perintah
 
@@ -60,7 +61,7 @@ devmode defender
 | `-Distro <nama>` | Nama distro WSL. Default: `-Distro`, lalu `$env:DEVMODE_DISTRO`, lalu distro terakhir tercatat, lalu default WSL, lalu distro pertama yang terpasang. |
 | `-AllDistros` | `wsl --shutdown` alih-alih `wsl --terminate <distro>`. Membebaskan VM meski distro lain (Docker Desktop, Ubuntu kedua) masih jalan. |
 | `-Fast` | `game`: lewati `lerd stop` + `sync`, langsung terminate (lebih cepat, kurang aman untuk MySQL/Redis). `work`: lewati `lerd doctor`. |
-| `-DryRun` | Cetak setiap langkah tanpa mengubah apa pun — termasuk tidak menulis `state.json`, tidak menyentuh power plan, tidak mematikan tray/VM. Probe baca-saja (`wsl -l`, `powercfg /getactivescheme`) tetap dijalankan supaya laporannya jujur. |
+| `-DryRun` | Cetak setiap langkah tanpa mengubah apa pun, termasuk tidak menulis `state.json`, tidak menyentuh power plan, tidak mematikan tray/VM. Probe baca-saja (`wsl -l`, `powercfg /getactivescheme`) tetap dijalankan supaya laporannya jujur. |
 | `-NoToast` | Jangan tampilkan toast Windows. |
 | `-Launch <uri>` | URI atau path yang dibuka setelah mode game diterapkan, mis. `steam://rungameid/730`. Kalau ini path ke `.exe`, GPU-nya dipatok dulu (lihat di bawah). |
 | `-Paths <folder>` | Folder yang di-exclude Defender, dipakai `devmode defender`. Default: `D:\SteamLibrary`, `E:\SteamLibrary`, `D:\Games`, `E:\Games`, `D:\Mods`, `D:\Vortex Mods`. |
@@ -78,8 +79,8 @@ devmode defender
 
 Keduanya di `%LOCALAPPDATA%\devmode`:
 
-- `state.json` — mode terakhir, distro terakhir, power plan sebelumnya.
-- `devmode.log` — log baris-per-baris berformat `waktu [LEVEL] pesan`
+- `state.json`: mode terakhir, distro terakhir, power plan sebelumnya.
+- `devmode.log`: log baris-per-baris berformat `waktu [LEVEL] pesan`
   (`INFO`/`OK`/`WARN`/`ERROR`). Saat melebihi 512 KB, diputar ke
   `devmode.log.1`.
 
@@ -97,12 +98,12 @@ lalu ulangi) atau `lerd start` melebihi batas waktu.
 
 Menambah `autoMemoryReclaim=gradual` dan `sparseVhd=true` ke
 `%USERPROFILE%\.wslconfig` tanpa menghapus komentar atau section lain. File
-asli dibackup ke `<path>.bak-<timestamp>` (format `yyyyMMdd-HHmmss`). Perubahan
-berlaku setelah `wsl --shutdown`. Untuk mengembalikan, pulihkan file backup ke
-`.wslconfig` lalu jalankan `wsl --shutdown` lagi.
+aslinya dibackup ke `<path>.bak-<timestamp>` (format `yyyyMMdd-HHmmss`), dan
+perubahannya baru berlaku setelah `wsl --shutdown`. Untuk mengembalikan,
+pulihkan file backup ke `.wslconfig` lalu jalankan `wsl --shutdown` lagi.
 
 Perintah ini **idempoten** dan tidak pernah menimpa `.wslconfig` asli saat
-`-DryRun`. `instanceIdleTimeout=-1` (dipasang `lerd/setup-wsl2.sh`) tetap
+`-DryRun`. `instanceIdleTimeout=-1` yang dipasang `lerd/setup-wsl2.sh` tetap
 kompatibel: VM tidak mematikan dirinya sendiri, hanya melepas RAM setelah idle.
 
 ## Efek visual Windows
@@ -118,24 +119,25 @@ Mengatur dialog *Performance Options → Visual Effects* lewat
 Dua hal yang penting:
 
 - **18 subkey efek tidak ditulis.** Semuanya menyimpan `DefaultApplied`, jadi
-  mereka mengikuti preset. Menulisnya akan merusak setelan *Custom* milikmu.
-  Kalau kamu memang pakai *Custom*, `work` menggantinya dengan default — itu
-  memang yang diminta, bukan bug.
-- **Registry saja tidak cukup.** Explorer membaca preset saat shell mulai, jadi
-  setelah menulis nilai registry script me-restart `explorer.exe` supaya efeknya
-  benar-benar terlihat. `rundll32 user32.dll,UpdatePerUserSystemParameters`
-  sudah dicoba dan tidak berpengaruh di mesin ini.
+  mereka mengikuti preset. Menulisnya malah akan merusak setelan *Custom*
+  milikmu. Kalau kamu memang pakai *Custom*, `work` menggantinya dengan
+  default, dan itu memang yang diminta, bukan bug.
+- **Registry saja tidak cukup.** Explorer membaca preset saat shell mulai.
+  Karena itu setelah menulis nilai registry, script me-restart `explorer.exe`
+  supaya efeknya benar-benar terlihat. `rundll32
+  user32.dll,UpdatePerUserSystemParameters` sudah dicoba dan tidak
+  berpengaruh di mesin ini.
 
-Akibatnya: setiap `devmode game` / `devmode work` menutup jendela File Explorer
+Akibatnya setiap `devmode game` / `devmode work` menutup jendela File Explorer
 yang terbuka. Itu harga dari "efeknya langsung berlaku".
 
 `devmode status` melaporkan preset yang sedang aktif.
 
 ## Power plan
 
-`game` menyimpan plan yang sedang aktif lalu pindah ke High Performance. `work`
-mengembalikannya **hanya bila ada plan tersimpan**; kalau `work` dijalankan
-tanpa pernah `game`, plan sekarang dibiarkan apa adanya.
+`game` menyimpan plan yang sedang aktif lalu pindah ke High Performance.
+Sementara `work` mengembalikannya **hanya bila ada plan tersimpan**; kalau
+`work` dijalankan tanpa pernah `game`, plan sekarang dibiarkan apa adanya.
 
 Satu kasus yang perlu kamu tahu: `game` mencatat plan saat itu. Kalau kamu
 mengganti plan secara manual setelahnya, `work` tetap memulihkan plan yang
@@ -144,31 +146,32 @@ tercatat, bukan plan yang kamu pilih manual.
 ## GPU (laptop hybrid)
 
 Mesin ini punya RTX 3060 + Intel UHD, dan Windows memilih GPU **per aplikasi**.
-`devmode game -Launch <path>\game.exe` mematkai entri itu ke GPU diskreet lebih
-dulu, lewat `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`.
+`devmode game -Launch <path>\game.exe` mematok entri itu ke GPU diskreet lebih
+dulu lewat `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`.
 
 Detail yang penting:
 
 - Nilainya berformat pasangan `key=value;` dan dipisah `;`. `AppStatus` milik
-  Steam **dipertahankan** — hanya `GpuPreference` yang diganti.
+  Steam **dipertahankan**; hanya `GpuPreference` yang diganti.
 - `GpuPreference=2` = diskreet, `1` = terintegrasi.
 - Kalau `-Launch` bukan path `.exe` yang ada (mis. `steam://rungameid/730`),
-  langkah ini di-skip diam-diam.
-- Idempoten: game yang sudah `GpuPreference=2` dilewati tanpa menulis ulang.
+  langkah ini di-skip diam-diam. Game yang sudah `GpuPreference=2` juga
+  dilewati tanpa ditulis ulang, jadi perintahnya idempoten.
 
 Entri lama yang menunjuk file yang sudah pindah/uninstall ( Stellar Blade,
-Wildlands, Days Gone, FC 26 di library lama) tidak ikut diperbaiki — itu data
+Wildlands, Days Gone, FC 26 di library lama) tidak ikut diperbaiki. Itu data
 lama, bukan salah script.
 
 ## Defender
 
 `devmode defender` menambahkan exclusion folder game supaya real-time Defender
 tidak memindai setiap asset yang dibaca/ditulis game. **Butuh PowerShell
-admin** — `Add-MpPreference` menolak tanpa elevasi, dan script melaporkan itu
-daripada gagal di tengah jalan.
+admin** karena `Add-MpPreference` menolak tanpa elevasi, dan script
+melaporkan itu daripada gagal di tengah jalan.
 
-Idempoten: folder yang sudah di-exclude dilewati. Folder yang tidak ada
-dilewati juga. Jalankan `-DryRun` dulu untuk melihat daftarnya tanpa admin.
+Jalannya idempoten: folder yang sudah di-exclude dilewati, dan folder yang
+tidak ada dilewati juga. Jalankan `-DryRun` dulu kalau kamu ingin melihat
+daftarnya tanpa admin.
 
 Default `-Paths`: `D:\SteamLibrary`, `E:\SteamLibrary`, `D:\Games`, `E:\Games`,
 `D:\Mods`, `D:\Vortex Mods`. Sesuaikan dengan `-Paths` di mesin lain.
@@ -176,10 +179,10 @@ Default `-Paths`: `D:\SteamLibrary`, `E:\SteamLibrary`, `D:\Games`, `E:\Games`,
 ## Batasan
 
 - Selama game mode, memanggil `lerd` dari sisi Windows mem-bangunkan VM WSL
-  lagi — mode game tidak mengunci apa pun, hanya mematikan VM pada saat itu.
+  lagi. Mode game tidak mengunci apa pun, hanya mematikan VM pada saat itu.
 - `wsl --terminate <distro>` hanya menghentikan satu distro, dan VM-nya sendiri
-  baru benar-benar mati setelah `vmIdleTimeout` (~60 dtk). Script menutup ini:
-  setelah terminate ia memeriksa `wsl -l --running`; kalau kosong, ia menjalankan
-  `wsl --shutdown` supaya RAM benar-benar kembali. Kalau distro lain masih
-  jalan, VM sengaja dibiarkan hidup dan kamu diberi peringatan — pakai
-  `-AllDistros` bila ingin mematikan semuanya.
+  baru benar-benar mati setelah `vmIdleTimeout` (~60 dtk). Script menutup celah
+  ini: setelah terminate ia memeriksa `wsl -l --running`; kalau kosong, ia
+  menjalankan `wsl --shutdown` supaya RAM benar-benar kembali. Kalau distro
+  lain masih jalan, VM sengaja dibiarkan hidup dan kamu diberi peringatan, jadi
+  pakai `-AllDistros` bila ingin mematikan semuanya.
