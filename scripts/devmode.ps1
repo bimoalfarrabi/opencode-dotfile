@@ -3,12 +3,14 @@
   devmode.ps1 - Work / Game mode for Windows + WSL2 + Lerd.
 
   game : stop the Lerd tray, `lerd stop` (graceful), terminate the WSL VM,
-         switch to the High Performance power plan, optionally launch a game.
+         switch to the High Performance power plan, drop visual effects to
+         "best performance", optionally launch a game.
   work : boot the distro, wait for systemd, `lerd start`, restore the tray,
-         restore the previous power plan.
+         restore the previous power plan and the default visual effects.
   status : read-only report. Never boots WSL.
   toggle : the opposite of the last recorded mode.
   tune-wsl : add autoMemoryReclaim=gradual + sparseVhd=true to .wslconfig.
+  defender : stop Defender real-time scanning the game folders (needs admin).
 
   State and log live in %LOCALAPPDATA%\devmode (outside the repo).
 
@@ -18,11 +20,12 @@
     devmode game -AllDistros -DryRun
     devmode work -Distro Ubuntu-24.04
     devmode status
+    devmode defender
 #>
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('work', 'game', 'status', 'toggle', 'tune-wsl')]
+  [ValidateSet('work', 'game', 'status', 'toggle', 'tune-wsl', 'defender')]
   [string]$Mode = 'status',
 
   # Distro name. Default: -Distro, then $env:DEVMODE_DISTRO, then the last
@@ -42,8 +45,17 @@ param(
   # Do not show the Windows toast.
   [switch]$NoToast,
 
-  # URI or path opened after game mode is applied, e.g. steam://rungameid/730
+  # URI or path opened after game mode is applied, e.g. steam://rungameid/730.
+  # When this is a path to an .exe, its GPU preference is set to the discrete
+  # GPU first (see Set-GpuPreference), which matters on hybrid laptops.
   [string]$Launch,
+
+  # Folders Defender should stop scanning, used by `devmode defender`.
+  [string[]]$Paths = @(
+    'D:\SteamLibrary', 'E:\SteamLibrary',
+    'D:\Games', 'E:\Games',
+    'D:\Mods', 'D:\Vortex Mods'
+  ),
 
   # How long `lerd stop` may take before we terminate anyway.
   [int]$StopTimeoutSec = 20,
@@ -374,6 +386,61 @@ function Set-VisualFxSetting {
   return $true
 }
 
+# --- GPU preference ----------------------------------------------------------
+
+# HKCU\Software\Microsoft\DirectX\UserGpuPreferences stores one string per app:
+# "GpuPreference=2;" for the discrete GPU, "GpuPreference=1;" for the integrated
+# one. Values are ";"-separated pairs, so Steam's own AppStatus has to survive.
+$GpuKey = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+
+function Set-GpuPreference {
+  param([string]$ExePath)
+
+  if (-not $ExePath) { return }
+  # steam://rungameid/... is not a file; nothing to pin.
+  if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) { return }
+
+  if ($DryRun) {
+    Write-Log "DRY: GpuPreference=2 untuk $ExePath"
+    return
+  }
+
+  if (-not (Test-Path $GpuKey)) {
+    New-Item -Path $GpuKey -Force | Out-Null
+  }
+
+  $existing = (Get-Item $GpuKey).GetValue($ExePath)
+
+  # Keep the existing pairs and their order, replace only GpuPreference. The
+  # format is ";"-separated pairs where every pair ends with ";", so a pair that
+  # lost its separator while splitting has to get it back.
+  $entries = [System.Collections.Generic.List[string]]::new()
+  $seen = $false
+  if ($existing) {
+    foreach ($p in ($existing -split ';' | Where-Object { $_.Trim() })) {
+      $t = $p.Trim()
+      if (-not $t.EndsWith(';')) { $t += ';' }
+      if ($t -match '^\s*GpuPreference\s*=') {
+        if ($t -eq 'GpuPreference=2;') { return }
+        $seen = $true
+        $entries.Add('GpuPreference=2;')
+      }
+      else {
+        $entries.Add($t)
+      }
+    }
+  }
+  if (-not $seen) { $entries.Add('GpuPreference=2;') }
+
+  try {
+    Set-ItemProperty -Path $GpuKey -Name $ExePath -Value ($entries -join '') -ErrorAction Stop
+    Write-Log "GPU: $ExePath -> GpuPreference=2 (diskreet)" 'ok'
+  }
+  catch {
+    Write-Log "GPU preference gagal untuk $ExePath : $($_.Exception.Message)" 'warn'
+  }
+}
+
 # --- toast -------------------------------------------------------------------
 
 # Runs in a child Windows PowerShell: WinRT toast APIs are unavailable in
@@ -562,6 +629,11 @@ function Invoke-GameMode {
       Start-Sleep -Milliseconds 500
     }
   }
+
+  # Pin the GPU before the machine changes: on a hybrid laptop Windows decides
+  # per app, and a game launched without an entry can land on the iGPU. This is
+  # a registry write, so it is safe (and previewed) in a dry run too.
+  Set-GpuPreference $Launch
 
   # Everything past this point changes the machine. A dry run stops here so it
   # leaves no state behind and does not touch the power plan or launch a game.
@@ -955,6 +1027,58 @@ function Invoke-TuneWsl {
   Write-Log 'instanceIdleTimeout=-1 tetap kompatibel; VM tidak dimatikan sendiri, hanya memorinya dilepas' 'info'
 }
 
+# --- mode: defender ----------------------------------------------------------
+
+# Defender real-time scanning costs CPU and disk on every asset a game reads or
+# writes. Add-MpPreference needs an elevated shell, so this reports that instead
+# of failing halfway.
+function Invoke-Defender {
+  $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $isAdmin  = (New-Object Security.Principal.WindowsPrincipal $identity).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+
+  # A dry run changes nothing, so elevation is not needed to preview it.
+  if (-not $isAdmin -and -not $DryRun) {
+    Write-Log 'Add-MpPreference butuh PowerShell admin' 'error'
+    Write-Log 'jalankan ulang dari jendela elevated: devmode defender'
+    return
+  }
+
+  $existing = @((Get-MpPreference).ExcludedPath)
+  $added = 0
+
+  foreach ($p in $Paths) {
+    if (-not (Test-Path -LiteralPath $p)) {
+      Write-Log "lewati (tidak ada): $p"
+      continue
+    }
+    if ($existing -contains $p) {
+      Write-Log "sudah di-exclude: $p"
+      continue
+    }
+    if ($DryRun) {
+      Write-Log "DRY: exclude $p"
+      $added++
+      continue
+    }
+    try {
+      Add-MpPreference -ExclusionPath $p -ErrorAction Stop
+      Write-Log "excluded: $p" 'ok'
+      $added++
+    }
+    catch {
+      Write-Log "gagal exclude $p : $($_.Exception.Message)" 'warn'
+    }
+  }
+
+  if ($added -gt 0) {
+    Write-Log "$added folder game tidak lagi dipindai real-time" 'ok'
+  }
+  else {
+    Write-Log 'tidak ada perubahan'
+  }
+}
+
 # --- main --------------------------------------------------------------------
 
 Write-Host ''
@@ -967,6 +1091,7 @@ switch ($Mode) {
   'work' { Invoke-WorkMode $state }
   'status' { Invoke-Status $state }
   'tune-wsl' { Invoke-TuneWsl }
+  'defender' { Invoke-Defender }
   'toggle' {
     # A run that ended with pending=true did not finish. Re-running the same
     # mode is the safe recovery, so toggle does not flip on incomplete state.

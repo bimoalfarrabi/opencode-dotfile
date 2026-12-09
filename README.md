@@ -247,7 +247,8 @@ VM WSL + Lerd, pindah ke power plan High Performance, dan efek visual best
 performance; `work` mem-boot distro, menjalankan `lerd start`, memulihkan
 power plan dan efek visual default Windows.
 Perintah: `devmode game | work | status | toggle`, plus `tune-wsl` untuk
-`.wslconfig`. Detail, flag, dan log: [docs/devmode.md](docs/devmode.md).
+`.wslconfig` dan `defender` untuk exclusion folder game. Detail, flag, dan log:
+[docs/devmode.md](docs/devmode.md).
 
 ### Secrets (kedua OS)
 

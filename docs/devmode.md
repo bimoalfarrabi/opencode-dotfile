@@ -40,6 +40,7 @@ Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
 | `devmode status` | Laporan baca-saja (mode terakhir, power plan, isi `.wslconfig`); tidak pernah boot WSL |
 | `devmode toggle` | Jalankan lawan mode terakhir (game ↔ work) |
 | `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
+| `devmode defender` | Stop Defender real-time memindai folder game (butuh PowerShell admin) |
 
 Contoh:
 
@@ -49,6 +50,7 @@ devmode game -Fast -Launch "steam://rungameid/730"
 devmode game -AllDistros -DryRun
 devmode work -Distro Ubuntu-24.04
 devmode status
+devmode defender
 ```
 
 ## Flag
@@ -60,7 +62,8 @@ devmode status
 | `-Fast` | `game`: lewati `lerd stop` + `sync`, langsung terminate (lebih cepat, kurang aman untuk MySQL/Redis). `work`: lewati `lerd doctor`. |
 | `-DryRun` | Cetak setiap langkah tanpa mengubah apa pun — termasuk tidak menulis `state.json`, tidak menyentuh power plan, tidak mematikan tray/VM. Probe baca-saja (`wsl -l`, `powercfg /getactivescheme`) tetap dijalankan supaya laporannya jujur. |
 | `-NoToast` | Jangan tampilkan toast Windows. |
-| `-Launch <uri>` | URI atau path yang dibuka setelah mode game diterapkan, mis. `steam://rungameid/730`. |
+| `-Launch <uri>` | URI atau path yang dibuka setelah mode game diterapkan, mis. `steam://rungameid/730`. Kalau ini path ke `.exe`, GPU-nya dipatok dulu (lihat di bawah). |
+| `-Paths <folder>` | Folder yang di-exclude Defender, dipakai `devmode defender`. Default: `D:\SteamLibrary`, `E:\SteamLibrary`, `D:\Games`, `E:\Games`, `D:\Mods`, `D:\Vortex Mods`. |
 | `-StopTimeoutSec <n>` | Batas waktu `lerd stop` sebelum di-terminate paksa (default 20). |
 | `-BootTimeoutSec <n>` | Batas waktu boot dingin WSL / `lerd start` (default 60). |
 
@@ -137,6 +140,38 @@ tanpa pernah `game`, plan sekarang dibiarkan apa adanya.
 Satu kasus yang perlu kamu tahu: `game` mencatat plan saat itu. Kalau kamu
 mengganti plan secara manual setelahnya, `work` tetap memulihkan plan yang
 tercatat, bukan plan yang kamu pilih manual.
+
+## GPU (laptop hybrid)
+
+Mesin ini punya RTX 3060 + Intel UHD, dan Windows memilih GPU **per aplikasi**.
+`devmode game -Launch <path>\game.exe` mematkai entri itu ke GPU diskreet lebih
+dulu, lewat `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`.
+
+Detail yang penting:
+
+- Nilainya berformat pasangan `key=value;` dan dipisah `;`. `AppStatus` milik
+  Steam **dipertahankan** — hanya `GpuPreference` yang diganti.
+- `GpuPreference=2` = diskreet, `1` = terintegrasi.
+- Kalau `-Launch` bukan path `.exe` yang ada (mis. `steam://rungameid/730`),
+  langkah ini di-skip diam-diam.
+- Idempoten: game yang sudah `GpuPreference=2` dilewati tanpa menulis ulang.
+
+Entri lama yang menunjuk file yang sudah pindah/uninstall ( Stellar Blade,
+Wildlands, Days Gone, FC 26 di library lama) tidak ikut diperbaiki — itu data
+lama, bukan salah script.
+
+## Defender
+
+`devmode defender` menambahkan exclusion folder game supaya real-time Defender
+tidak memindai setiap asset yang dibaca/ditulis game. **Butuh PowerShell
+admin** — `Add-MpPreference` menolak tanpa elevasi, dan script melaporkan itu
+daripada gagal di tengah jalan.
+
+Idempoten: folder yang sudah di-exclude dilewati. Folder yang tidak ada
+dilewati juga. Jalankan `-DryRun` dulu untuk melihat daftarnya tanpa admin.
+
+Default `-Paths`: `D:\SteamLibrary`, `E:\SteamLibrary`, `D:\Games`, `E:\Games`,
+`D:\Mods`, `D:\Vortex Mods`. Sesuaikan dengan `-Paths` di mesin lain.
 
 ## Batasan
 
