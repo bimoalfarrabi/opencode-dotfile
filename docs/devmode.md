@@ -3,10 +3,12 @@
 `scripts/devmode.ps1` mengatur dua mode untuk satu mesin Windows dengan WSL2:
 
 - **game** — menghentikan tray Lerd, menjalankan `lerd stop` (graceful, dengan
-  timeout), mematikan VM WSL, lalu pindah ke power plan *High Performance*.
+  timeout), mematikan VM WSL, pindah ke power plan *High Performance*, dan
+  mengubah efek visual Windows ke *Adjust for best performance*.
   Bisa langsung membuka game/URI dengan `-Launch`.
 - **work** — mem-boot distro WSL, menunggu systemd siap, menjalankan
-  `lerd start`, memulihkan tray Lerd, dan mengembalikan power plan sebelumnya.
+  `lerd start`, memulihkan tray Lerd, mengembalikan power plan sebelumnya, dan
+  mengembalikan efek visual ke *Let Windows choose what's best for my computer*.
 
 `status` hanya membaca laporan tanpa pernah mem-boot WSL. `toggle` menjalankan
 lawan dari mode terakhir yang tercatat. State dan log disimpan di
@@ -33,8 +35,8 @@ Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
 
 | Perintah | Efek |
 |----------|------|
-| `devmode game` | Matikan tray + `lerd stop` + hentikan VM WSL + power plan High Performance |
-| `devmode work` | Boot distro + `lerd start` + pulihkan tray + power plan sebelumnya |
+| `devmode game` | Matikan tray + `lerd stop` + hentikan VM WSL + power plan High Performance + efek visual best performance |
+| `devmode work` | Boot distro + `lerd start` + pulihkan tray + power plan sebelumnya + efek visual default Windows |
 | `devmode status` | Laporan baca-saja (mode terakhir, power plan, isi `.wslconfig`); tidak pernah boot WSL |
 | `devmode toggle` | Jalankan lawan mode terakhir (game ↔ work) |
 | `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
@@ -99,6 +101,32 @@ berlaku setelah `wsl --shutdown`. Untuk mengembalikan, pulihkan file backup ke
 Perintah ini **idempoten** dan tidak pernah menimpa `.wslconfig` asli saat
 `-DryRun`. `instanceIdleTimeout=-1` (dipasang `lerd/setup-wsl2.sh`) tetap
 kompatibel: VM tidak mematikan dirinya sendiri, hanya melepas RAM setelah idle.
+
+## Efek visual Windows
+
+Mengatur dialog *Performance Options → Visual Effects* lewat
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects`:
+
+| Mode | Nilai | Preset |
+|------|-------|--------|
+| `game` | `2` | Adjust for best performance |
+| `work` | `0` | Let Windows choose what's best for my computer |
+
+Dua hal yang penting:
+
+- **18 subkey efek tidak ditulis.** Semuanya menyimpan `DefaultApplied`, jadi
+  mereka mengikuti preset. Menulisnya akan merusak setelan *Custom* milikmu.
+  Kalau kamu memang pakai *Custom*, `work` menggantinya dengan default — itu
+  memang yang diminta, bukan bug.
+- **Registry saja tidak cukup.** Explorer membaca preset saat shell mulai, jadi
+  setelah menulis nilai registry script me-restart `explorer.exe` supaya efeknya
+  benar-benar terlihat. `rundll32 user32.dll,UpdatePerUserSystemParameters`
+  sudah dicoba dan tidak berpengaruh di mesin ini.
+
+Akibatnya: setiap `devmode game` / `devmode work` menutup jendela File Explorer
+yang terbuka. Itu harga dari "efeknya langsung berlaku".
+
+`devmode status` melaporkan preset yang sedang aktif.
 
 ## Power plan
 

@@ -313,6 +313,67 @@ function Set-ActivePowerPlan {
   return $true
 }
 
+# --- visual effects ----------------------------------------------------------
+
+# HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects
+#   VisualFXSetting: 0 = Let Windows choose, 1 = best appearance,
+#                    2 = best performance, 3 = Custom
+# The 18 effect subkeys only carry DefaultApplied, so they follow the preset and
+# must not be written here: touching them would break the user's Custom setup.
+$FxLetWindowsChoose = 0
+$FxBestPerformance  = 2
+$FxKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects'
+
+function Get-VisualFxSetting {
+  $v = (Get-ItemProperty $FxKey -ErrorAction SilentlyContinue).VisualFXSetting
+  if ($null -eq $v) { return $null }
+  return [int]$v
+}
+
+function Set-VisualFxSetting {
+  param([int]$Value)
+
+  $names = @{ 0 = 'Let Windows choose'; 1 = 'Best appearance'; 2 = 'Best performance'; 3 = 'Custom' }
+
+  if ($DryRun) {
+    Write-Log "DRY: VisualFXSetting = $Value ($($names[$Value]))"
+    return $true
+  }
+
+  # Nothing to do when the preset already matches: skipping also avoids a
+  # pointless Explorer restart when game mode is run twice.
+  $before = Get-VisualFxSetting
+  if ($null -ne $before -and $before -eq $Value) {
+    Write-Log "efek visual sudah $($names[$Value])"
+    return $true
+  }
+
+  try {
+    Set-ItemProperty -Path $FxKey -Name VisualFXSetting -Value $Value -Type DWord -ErrorAction Stop
+  }
+  catch {
+    Write-Log "VisualFXSetting tidak bisa ditulis: $($_.Exception.Message)" 'warn'
+    return $false
+  }
+
+  # Explorer reads the preset when the shell starts, so a registry write alone
+  # changes nothing on screen until the shell restarts. rundll32
+  # UpdatePerUserSystemParameters was measured to do nothing here.
+  $current = Get-Process -Name explorer -ErrorAction SilentlyContinue
+  if (-not $current) { return $true }
+
+  try {
+    Stop-Process -Name explorer -Force -ErrorAction Stop
+    Start-Sleep -Seconds 3
+    Start-Process explorer.exe
+    Write-Log 'Explorer di-restart agar efek visual berlaku' 'ok'
+  }
+  catch {
+    Write-Log "Explorer gagal di-restart; efek berlaku setelah logoff" 'warn'
+  }
+  return $true
+}
+
 # --- toast -------------------------------------------------------------------
 
 # Runs in a child Windows PowerShell: WinRT toast APIs are unavailable in
@@ -505,13 +566,18 @@ function Invoke-GameMode {
   # Everything past this point changes the machine. A dry run stops here so it
   # leaves no state behind and does not touch the power plan or launch a game.
   if ($DryRun) {
-    Write-Log 'dry run: tray, VM, power plan, dan state tidak diubah' 'warn'
+    Write-Log 'dry run: tray, VM, power plan, efek visual, dan state tidak diubah' 'warn'
     return
   }
 
   # 6. Power plan.
   if (Set-ActivePowerPlan $SchemeHighPerf) {
     Write-Log 'power plan: High Performance' 'ok'
+  }
+
+  # 7. Visual effects: drop animations, shadows and smooth fonts.
+  if (Set-VisualFxSetting $FxBestPerformance) {
+    Write-Log 'efek visual: Adjust for best performance' 'ok'
   }
 
   $State.pending = $false
@@ -568,6 +634,7 @@ function Invoke-WorkMode {
     Write-Log ("  wsl -d {0} -- bash -lc 'lerd doctor'" -f $d)
     Write-Log ("  start `"$TrayExe`" --hidden   (bila belum jalan)")
     Write-Log ("  powercfg /setactive {0}   (hanya bila ada plan tersimpan)" -f $(if ($State.powerPlanWork) { $State.powerPlanWork } else { '<tidak ada>' }))
+    Write-Log '  VisualFXSetting = 0 (Let Windows choose) + restart explorer'
     return
   }
   if ($r.TimedOut) {
@@ -653,7 +720,7 @@ function Invoke-WorkMode {
 
   # Everything past this point changes the machine.
   if ($DryRun) {
-    Write-Log 'dry run: tray, power plan, dan state tidak diubah' 'warn'
+    Write-Log 'dry run: tray, power plan, efek visual, dan state tidak diubah' 'warn'
     return
   }
 
@@ -667,6 +734,13 @@ function Invoke-WorkMode {
     Write-Log "power plan dipulihkan ($($State.powerPlanWork))" 'ok'
   }
 
+  # 7. Visual effects back to the Windows default. The user asked for this
+  #    explicitly rather than a saved-then-restored value, so a Custom setup is
+  #    replaced here by design.
+  if (Set-VisualFxSetting $FxLetWindowsChoose) {
+    Write-Log "efek visual: Let Windows choose what's best for my computer" 'ok'
+  }
+
   $State.pending = $false
   $State.at      = (Get-Date).ToString('o')
   Save-State $State
@@ -677,17 +751,23 @@ function Invoke-WorkMode {
 # --- mode: status ------------------------------------------------------------
 
 function Format-Age {
-  param([string]$Iso)
-  if (-not $Iso) { return 'tidak diketahui' }
+  param($Value)
+  if (-not $Value) { return 'tidak diketahui' }
   try {
-    $t = [datetime]::Parse($Iso)
+    # ConvertFrom-Json hands back a DateTime on PowerShell 7 but a String on
+    # 5.1, and a DateTime coerced to string is re-read with the current culture.
+    # Keep the DateTime as-is and parse strings with the invariant culture.
+    if ($Value -is [datetime]) { $t = $Value }
+    else {
+      $t = [datetime]::Parse([string]$Value, [System.Globalization.CultureInfo]::InvariantCulture)
+    }
     $span = (Get-Date) - $t
     if ($span.TotalMinutes -lt 1) { return 'baru saja' }
     if ($span.TotalHours -lt 1) { return ('{0} menit lalu' -f [int]$span.TotalMinutes) }
     if ($span.TotalDays -lt 1) { return ('{0} jam lalu' -f [int]$span.TotalHours) }
     return ('{0} hari lalu' -f [int]$span.TotalDays)
   }
-  catch { return $Iso }
+  catch { return [string]$Value }
 }
 
 function Invoke-Status {
@@ -767,6 +847,18 @@ function Invoke-Status {
     default { if ($plan) { $plan } else { 'tidak diketahui' } }
   }
   Write-Host ("  power plan    : {0}" -f $planName)
+
+  $fx = Get-VisualFxSetting
+  $fxName = if ($null -eq $fx) { 'tidak diketahui' } else {
+    switch ([int]$fx) {
+      0 { 'Let Windows choose' }
+      1 { 'Best appearance' }
+      2 { 'Best performance' }
+      3 { 'Custom' }
+      default { "nilai $($fx)" }
+    }
+  }
+  Write-Host ("  efek visual   : {0}" -f $fxName)
 
   $mem = Get-MemInfo
   $pct = if ($mem.TotalMB -gt 0) { [int](100 * $mem.FreeMB / $mem.TotalMB) } else { 0 }

@@ -242,8 +242,9 @@ cd C:\path\to\opencode-dotfiles
 
 `scripts/devmode.ps1` (wrapper: `devmode.cmd` + salinan `devmode.ps1` di
 `~/.local/bin`) mengatur dua mode untuk mesin Windows + WSL2: `game` mematikan
-VM WSL + Lerd dan pindah ke power plan High Performance; `work` mem-boot
-distro, menjalankan `lerd start`, dan memulihkan power plan sebelumnya.
+VM WSL + Lerd, pindah ke power plan High Performance, dan efek visual best
+performance; `work` mem-boot distro, menjalankan `lerd start`, memulihkan
+power plan dan efek visual default Windows.
 Perintah: `devmode game | work | status | toggle`, plus `tune-wsl` untuk
 `.wslconfig`. Detail, flag, dan log: [docs/devmode.md](docs/devmode.md).
 
