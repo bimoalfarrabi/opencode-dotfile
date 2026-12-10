@@ -97,7 +97,7 @@ function mdIndex(modelsDev) {
     for (const [id, model] of Object.entries(prov.models || {})) {
       const key = norm(id);
       if (!index.has(key)) index.set(key, []);
-      index.get(key).push({ provider, model });
+      index.get(key).push({ provider, model, id });
     }
   }
   return index;
@@ -105,11 +105,15 @@ function mdIndex(modelsDev) {
 
 function mdFind(index, id) {
   const candidates = index.get(norm(id)) || [];
+  // Exact id wins over the norm-fuzzy form: a ":free" variant must not
+  // inherit the paid entry's cost.
+  const exact = candidates.filter((c) => c.id === id);
+  const pool = exact.length ? exact : candidates;
   for (const preferred of PREFER) {
-    const hit = candidates.find((c) => c.provider === preferred);
+    const hit = pool.find((c) => c.provider === preferred);
     if (hit) return hit.model;
   }
-  return candidates[0]?.model || null;
+  return pool[0]?.model || null;
 }
 
 function reasoningFromMd(md) {
@@ -190,7 +194,8 @@ function kenariExtraEntry(model, md) {
   const output = model.max_output_tokens ?? md?.limit?.output;
   const cost = costFromMd(md);
   return {
-    name: model.name || model.id,
+    // pricing.free marks Kenari's free tier; the suffix keeps the picker unambiguous.
+    name: (model.name || model.id) + (model.pricing?.free === true ? " (free)" : ""),
     ...(context && output ? { limit: { context, output } } : {}),
     capabilities: {
       input,
@@ -202,7 +207,7 @@ function kenariExtraEntry(model, md) {
   };
 }
 
-function mergeProvider(config, provider, entries, prune, updateLimits) {
+function mergeProvider(config, provider, entries, prune, updateLimits, keep = new Set()) {
   config.providers = config.providers || {};
   const current = config.providers[provider.id] || {};
   const next = { ...current };
@@ -227,8 +232,10 @@ function mergeProvider(config, provider, entries, prune, updateLimits) {
     }
   }
   if (prune) {
+    // entries only carries the provider's extras; `keep` holds the official
+    // catalog ids so --prune does not delete them.
     for (const id of Object.keys(models)) {
-      if (!(id in entries)) {
+      if (!(id in entries) && !keep.has(id)) {
         delete models[id];
         removed.push(id);
       }
@@ -301,7 +308,7 @@ async function main() {
     const config = readJson(path);
     console.log(`\n${path}`);
     for (const [id, entries] of Object.entries(entriesByProvider)) {
-      const result = mergeProvider(config, PROVIDERS[id], entries, PRUNE, UPDATE_LIMITS);
+      const result = mergeProvider(config, PROVIDERS[id], entries, PRUNE, UPDATE_LIMITS, id === "kenari" ? officialKenari : new Set());
       console.log(
         `  ${id}: ${Object.keys(entries).length} available · +${result.added.length} add` +
           (UPDATE_LIMITS ? ` · ~${result.updated.length} limit update` : "") +
