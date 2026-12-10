@@ -320,12 +320,14 @@ host (terukur: guest melihat ~15,9 GB dari 32,5 GB), sehingga tanpa cap
 vmmem boleh tumbuh sampai bertabrakan dengan runtime WSM.
 
 Cap-nya baru berlaku setelah `wsl --shutdown` dari PowerShell atau reboot.
-Verifikasinya: `MemTotal` di guest harus turun ke ~12 GB.
+Terverifikasi: setelah shutdown, `MemTotal` guest turun ke 12,2 GB (dari
+15,9 GB) dan swap ikut turun dari 4 GB ke 3 GB.
 
 Cap ini murah karena `autoMemoryReclaim=gradual` sudah mengembalikan
 memori guest ke host saat idle (terukur: vmmem turun ke 2,3 GB). Cap hanya
-mengikat saat build berat, yaitu saat WSM juga sedang berguna. Swap 4 GB
-di guest menampung kelebihannya. `setup-wsl2.sh` menulis `.wslconfig`
+mengikat saat build berat, yaitu saat WSM juga sedang berguna. Swap guest
+menampung kelebihannya; ukurannya ikut cap, terukur 25% memori (4 GB → 3 GB
+setelah `wsl --shutdown`). `setup-wsl2.sh` menulis `.wslconfig`
 merge-style, jadi `memory=12GB` aman saat setup dijalankan ulang.
 
 `processors=` sengaja tidak di-cap. Build berat WSL butuh 16 thread, dan
