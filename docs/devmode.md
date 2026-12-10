@@ -239,6 +239,16 @@ Urutan itu terbaca dari `wsmd.cpp`: idle 3 menit tanpa jendela app dan tanpa
 aktivitas memicu `pause`; dengan `idle-shutdown` nyala, 7 menit setelah pause
 macOS di-shutdown. Total sekitar 10 menit, sesuai komentar di sumbernya.
 
+Terverifikasi di mesin ini: runtime yang sudah `paused` berhenti dalam sekitar
+3 menit berikutnya, qemu hilang, dan RAM bebas naik dari 7.862 MB ke 13.731 MB.
+Perlu dicatat bahwa **pause saja tidak mengembalikan apa pun**: working set
+qemu tetap 5.700 MB selama runtime paused, karena memori guest dipesan di muka.
+Yang mengembalikan RAM hanya shutdown.
+
+Setelah shutdown, runtime **diam saja**. wsmd tetap hidup, tetapi tidak
+menyalakan dirinya sendiri; `auto-start` hanya berlaku saat wsmd pertama kali
+start. Yang menyalakannya lagi adalah app yang dibuka, atau `devmode work`.
+
 Keduanya hanya marker file di `<WSM root>\runtime\config\`. `auto-start` juga
 menulis entri HKCU Run bernilai `"<WSM root>\bin\wsmlaunch.exe" --background`.
 
