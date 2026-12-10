@@ -712,6 +712,52 @@ function Start-WsmRuntime {
   }
 }
 
+# Port SSH guest dibaca dari vm.toml [network] ssh_port. 2222 hanya default
+# wsmd ketika file atau kuncinya tidak ada; mengasumsikannya rapuh di mesin
+# lain yang pernah mengubah setelan itu.
+function Get-WsmSshPort {
+  $install = Get-WsmInstall
+  if (-not $install.Root) { return 2222 }
+  $toml = Get-ChildItem -Path (Join-Path $install.Root 'runtime\reims-ctl\vms\*\vm.toml') -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+  if ($toml) {
+    $m = Select-String -Path $toml.FullName -Pattern 'ssh_port\s*=\s*(\d+)' | Select-Object -First 1
+    if ($m) { return [int]$m.Matches[0].Groups[1].Value }
+  }
+  return 2222
+}
+
+# Probe yang sama dengan guest_exec wsmd (ssh_base() di window_streamer.cpp):
+# ssh -i <key> -p <port> wsm@127.0.0.1. Key dan user guest ikut instalasi WSM,
+# jadi tidak ada konfigurasi tambahan yang perlu dijaga devmode.
+function Test-WsmGuestSsh {
+  $install = Get-WsmInstall
+  if (-not $install.Root) {
+    return [pscustomobject]@{ Reachable = $false; Reason = 'instalasi tidak ditemukan'; Version = $null }
+  }
+  $key = Join-Path $install.Root 'runtime\config\guest\id_ed25519'
+  if (-not (Test-Path $key)) {
+    return [pscustomobject]@{ Reachable = $false; Reason = 'key guest tidak ada'; Version = $null }
+  }
+  if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
+    return [pscustomobject]@{ Reachable = $false; Reason = 'client ssh tidak ada'; Version = $null }
+  }
+
+  $port = Get-WsmSshPort
+  try {
+    $out = & ssh -i $key -p $port -o BatchMode=yes -o ConnectTimeout=8 `
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o LogLevel=ERROR `
+      wsm@127.0.0.1 'sw_vers -productVersion' 2>$null
+    if ($LASTEXITCODE -eq 0 -and $out) {
+      return [pscustomobject]@{ Reachable = $true; Reason = $null; Version = ([string]$out).Trim() }
+    }
+    return [pscustomobject]@{ Reachable = $false; Reason = 'tidak menjawab'; Version = $null }
+  }
+  catch {
+    return [pscustomobject]@{ Reachable = $false; Reason = 'tidak menjawab'; Version = $null }
+  }
+}
+
 function Invoke-Wsm {
   $install = Get-WsmInstall
 
@@ -747,6 +793,21 @@ function Invoke-Wsm {
   }
   else {
     Write-Host '  runtime       : mati' -ForegroundColor Green
+  }
+
+  # Tanpa qemu tidak ada hostfwd, jadi port SSH guest pasti menolak; probe
+  # tidak perlu dijalankan saat runtime memang mati.
+  if ($qemuMB -eq 0) {
+    Write-Host '  guest ssh     : mati (runtime WSM tidak jalan)'
+  }
+  else {
+    $ssh = Test-WsmGuestSsh
+    if ($ssh.Reachable) {
+      Write-Host ("  guest ssh     : terjangkau (macOS {0} via port {1})" -f $ssh.Version, (Get-WsmSshPort)) -ForegroundColor Green
+    }
+    else {
+      Write-Host ("  guest ssh     : runtime jalan, SSH {0}" -f $ssh.Reason) -ForegroundColor Yellow
+    }
   }
 
   $apps = Invoke-WsmApi -Path '/api/apps' -ReadOnly -TimeoutSec 10

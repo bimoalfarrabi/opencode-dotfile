@@ -44,7 +44,7 @@ Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
 | `devmode toggle` | Jalankan lawan mode terakhir (game ↔ work) |
 | `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
 | `devmode defender` | Stop Defender real-time memindai folder game (butuh PowerShell admin) |
-| `devmode wsm` | Laporan baca-saja runtime WSM: instalasi, wsmd, app terdaftar, setelan |
+| `devmode wsm` | Laporan baca-saja runtime WSM: instalasi, wsmd, app terdaftar, setelan, SSH guest |
 
 Contoh:
 
@@ -225,7 +225,8 @@ Lokasi instalasi dibaca dari registry Uninstall dan tidak diasumsikan,
 karena installer WSM bertanya di mana ia harus memasang file.
 
 `devmode wsm` mencetak semua itu sebagai laporan baca-saja: instalasi dan
-versinya, keadaan wsmd, runtime, daftar app, setelan, dan RAM bebas.
+versinya, keadaan wsmd, runtime, daftar app, setelan, keterjangkauan SSH
+guest, dan RAM bebas.
 
 Dua setelan runtime tidak dipegang devmode. Keduanya hidup di sisi WSM dan
 bisa dibalik lewat API yang sama, tanpa membuka WSM Manager:
@@ -257,6 +258,45 @@ menulis entri HKCU Run bernilai `"<WSM root>\bin\wsmlaunch.exe" --background`.
 Invoke-WebRequest http://127.0.0.1:17421/api/settings/idle-shutdown -Method Post -Body on
 Invoke-WebRequest http://127.0.0.1:17421/api/settings/auto-start    -Method Post -Body off
 ```
+
+### Akses dari WSL
+
+`.wslconfig` mesin ini memakai `networkingMode=mirrored`, sehingga loopback
+Windows dan WSL itu satu alamat. Semua port WSM yang bind ke `127.0.0.1`
+bisa disentuh langsung dari WSL. Lima jalur, semua teruji hidup:
+
+| Jalur | Port | Untuk |
+|-------|------|-------|
+| wsmd HTTP API | 17421 | kendali penuh: start/stop VM, launch app, setelan, key, frame |
+| SSH ke guest | 2222 | jalankan perintah di dalam macOS |
+| scp | 2222 | pindahkan file antara WSL dan guest |
+| WebDAV | 17422 | drive Windows di guest, ter-mount di `~/Windows` |
+| `wsm.exe` interop | - | `doctor`, `apps`, `qmp-status`, `vm-cmd` dari WSL |
+
+SSH-nya bukan trik. `guest_exec` wsmd memang memakai jalur yang sama
+(`ssh_base()` di `window_streamer.cpp`), jadi apa yang bisa dikerjakan API
+bisa dikerjakan langsung dari shell:
+
+```bash
+ssh -i "$WSM_ROOT/runtime/config/guest/id_ed25519" -p 2222 wsm@127.0.0.1
+```
+
+User guest-nya `wsm`, port-nya dari `vm.toml` bagian `[network] ssh_port`
+(2222 di mesin ini), dan key-nya ikut instalasi WSM. `devmode wsm`
+memeriksa jalur ini dan mencetaknya sebagai baris `guest ssh`.
+
+Jebakan yang terukur saat menguji:
+
+- Body `POST /api/apps/launch` adalah app_id mentah, bukan JSON.
+- `POST /api/stream/dump` butuh `wid` dari `/api/stream/windows`, bukan id
+  compositor dari `/api/windows`.
+- `GET /api/setup/frame` adalah frame setup yang statis, bukan layar live;
+  layar live ada di `/api/stream/dump`.
+- WebDAV me-list drive lewat `PROPFIND`, bukan GET.
+- `osascript` via SSH hang: AppleScript di guest butuh sesi GUI yang tidak
+  ada lewat SSH non-interaktif.
+- `ls ~/Windows` di guest bisa menolak `Operation not permitted` walau
+  mount-nya ada. Itu izin TCC, bukan mount yang mati.
 
 ## Batasan
 
