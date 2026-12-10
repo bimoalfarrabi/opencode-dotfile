@@ -3,14 +3,17 @@
   devmode.ps1 - Work / Game mode for Windows + WSL2 + Lerd.
 
   game : stop the Lerd tray, `lerd stop` (graceful), terminate the WSL VM,
-         switch to the High Performance power plan, drop visual effects to
-         "best performance", optionally launch a game.
+         stop the WSM macOS runtime, switch to the High Performance power
+         plan, drop visual effects to "best performance", optionally launch
+         a game.
   work : boot the distro, wait for systemd, `lerd start`, restore the tray,
-         restore the previous power plan and the default visual effects.
+         restore the previous power plan and the default visual effects,
+         start the WSM runtime again.
   status : read-only report. Never boots WSL.
   toggle : the opposite of the last recorded mode.
   tune-wsl : add autoMemoryReclaim=gradual + sparseVhd=true to .wslconfig.
   defender : stop Defender real-time scanning the game folders (needs admin).
+  wsm : report on WSM (Windows Subsystem for macOS): runtime, apps, settings.
 
   State and log live in %LOCALAPPDATA%\devmode (outside the repo).
 
@@ -21,11 +24,12 @@
     devmode work -Distro Ubuntu-24.04
     devmode status
     devmode defender
+    devmode wsm
 #>
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('work', 'game', 'status', 'toggle', 'tune-wsl', 'defender')]
+  [ValidateSet('work', 'game', 'status', 'toggle', 'tune-wsl', 'defender', 'wsm')]
   [string]$Mode = 'status',
 
   # Distro name. Default: -Distro, then $env:DEVMODE_DISTRO, then the last
@@ -61,7 +65,11 @@ param(
   [int]$StopTimeoutSec = 20,
 
   # How long a cold WSL boot / `lerd start` may take.
-  [int]$BootTimeoutSec = 60
+  [int]$BootTimeoutSec = 60,
+
+  # How long the WSM macOS runtime may take to become ready. `POST /api/vm/start`
+  # answers immediately; the guest only reports ready after booting. Measured 37 s.
+  [int]$WsmTimeoutSec = 180
 )
 
 $ErrorActionPreference = 'Stop'
@@ -78,6 +86,12 @@ $TrayExe   = Join-Path $TrayDir 'lerd-desktop.exe'
 
 $SchemeHighPerf = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
 $SchemeBalanced = '381b4222-f694-41f0-9685-ff5bb260df2e'
+
+# WSM (Windows Subsystem for macOS) runs a macOS guest under QEMU. The service
+# that owns it, wsmd, listens here; see the WSM section below for why the API
+# and not the CLI is the control surface.
+$WsmApi      = 'http://127.0.0.1:17421'
+$WsmQemuName = 'qemu-system-x86_64'
 
 $script:Failed = $false
 
@@ -498,6 +512,275 @@ foreach ($id in $ids) {
   }
 }
 
+# --- WSM (Windows Subsystem for macOS) ----------------------------------------
+
+# WSM menjalankan guest macOS di dalam QEMU. Yang mengendalikannya bukan wsm.exe:
+# CLI-nya tidak punya perintah start maupun stop, dan `wsm launch` terdokumentasi
+# di usage-nya tetapi tidak diimplementasi (wsm_cli.cpp jatuh ke print_usage).
+#
+# Kendali yang sebenarnya ada di wsmd, host service yang listens TCP di
+# 127.0.0.1:17421:
+#
+#   GET  /api/health     {status, version, service}
+#   GET  /api/vm/status  {state, pid, working_set_mb, guest_connected, vcpus, ram_mb}
+#   POST /api/vm/start   {ok, state, ms}
+#   POST /api/vm/stop    {ok, state}
+#   GET  /api/apps, /api/system, /api/settings/{idle-shutdown,auto-start,resources}
+#
+# Ukuran runtime dibaca dari working set qemu, bukan dari ram_mb di vm.toml:
+# guest diberi 8192 MB, tetapi yang benar-benar kembali ke Windows jauh lebih
+# kecil. Terukur 4,5-5,5 GB saat runtime baru boot, sampai sekitar 9 GB setelah
+# ia berjalan berjam-jam.
+#
+# wsmd bukan Windows service dan tidak terdaftar di HKCU Run, jadi ia bisa saja
+# belum jalan saat devmode dipanggil. wsmlaunch --background yang biasanya
+# menyalakannya; Start-WsmService di bawah melakukannya dengan cara yang sama.
+
+function Get-WsmInstall {
+  # Installer WSM bertanya lokasi instalasi, jadi folder default tidak boleh
+  # diasumsikan. Registry Uninstall adalah sumber yang paling jujur.
+  $keys = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+  )
+  $arp = Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -like 'WSM*' } |
+    Select-Object -First 1
+
+  $version = if ($arp) { [string]$arp.DisplayVersion } else { $null }
+
+  $candidates = @()
+  if ($arp -and $arp.InstallLocation) { $candidates += $arp.InstallLocation.TrimEnd('\') }
+  $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\WSM')
+  $candidates += (Join-Path $env:ProgramFiles 'WSM')
+
+  foreach ($c in $candidates) {
+    if ($c -and (Test-Path (Join-Path $c 'bin\wsmd.exe'))) {
+      return [pscustomobject]@{ Root = $c; Version = $version }
+    }
+  }
+  return [pscustomobject]@{ Root = $null; Version = $version }
+}
+
+# Working set qemu dalam MB. 0 berarti runtime tidak jalan, dan itu satu-satunya
+# sinyal "WSM off" yang tidak bergantung locale maupun status wsmd.
+function Get-WsmQemuMB {
+  $procs = Get-Process -Name $WsmQemuName -ErrorAction SilentlyContinue
+  if (-not $procs) { return 0 }
+  $bytes = ($procs | Measure-Object -Property WorkingSet64 -Sum).Sum
+  if (-not $bytes) { return 0 }
+  return [int][math]::Round($bytes / 1MB)
+}
+
+# -ReadOnly menandai probe yang tidak mengubah apa pun: ia tetap dijalankan di
+# bawah -DryRun supaya laporannya jujur, sama seperti Invoke-WithTimeout.
+function Invoke-WsmApi {
+  param(
+    [ValidateSet('Get', 'Post')][string]$Method = 'Get',
+    [Parameter(Mandatory)][string]$Path,
+    [int]$TimeoutSec = 10,
+    [switch]$ReadOnly
+  )
+
+  if ($DryRun -and -not $ReadOnly) {
+    Write-Log "DRY: $Method $WsmApi$Path"
+    return $null
+  }
+
+  try {
+    $resp = Invoke-WebRequest -Uri "$WsmApi$Path" -Method $Method -TimeoutSec $TimeoutSec `
+      -UseBasicParsing -ErrorAction Stop
+    return ($resp.Content | ConvertFrom-Json)
+  }
+  catch {
+    return $null
+  }
+}
+
+function Test-WsmService {
+  return [bool](Invoke-WsmApi -Path '/api/health' -ReadOnly -TimeoutSec 5)
+}
+
+function Start-WsmService {
+  $install = Get-WsmInstall
+  if (-not $install.Root) { return $false }
+
+  Write-Log 'wsmd belum jalan, menyalakannya'
+  try {
+    Start-Process -FilePath (Join-Path $install.Root 'bin\wsmd.exe') -WindowStyle Hidden -ErrorAction Stop
+  }
+  catch {
+    Write-Log "wsmd gagal dijalankan: $($_.Exception.Message)" 'warn'
+    return $false
+  }
+
+  $deadline = (Get-Date).AddSeconds(20)
+  while ((Get-Date) -lt $deadline) {
+    if (Test-WsmService) { return $true }
+    Start-Sleep -Milliseconds 500
+  }
+  Write-Log 'wsmd belum listening di 17421 setelah 20s' 'warn'
+  return $false
+}
+
+# Mengembalikan jumlah MB yang kembali, atau 0 bila runtime memang sudah mati.
+function Stop-WsmRuntime {
+  $before = Get-WsmQemuMB
+  if ($before -eq 0) {
+    Write-Log 'runtime WSM sudah mati'
+    return 0
+  }
+
+  if ($DryRun) {
+    Write-Log "DRY: hentikan runtime WSM ($before MB)"
+    return 0
+  }
+
+  if (Test-WsmService) {
+    Write-Log 'menghentikan runtime WSM'
+    $r = Invoke-WsmApi -Method Post -Path '/api/vm/stop' -TimeoutSec 30
+    if (-not $r) { Write-Log 'POST /api/vm/stop tidak menjawab' 'warn' }
+  }
+  else {
+    # Tanpa wsmd tidak ada jalur yang sopan. TerminateProcess tetap melepas
+    # RAM-nya, hanya saja guest tidak shutdown rapi.
+    Write-Log 'wsmd tidak reachable; qemu dihentikan langsung' 'warn'
+    Get-Process -Name $WsmQemuName -ErrorAction SilentlyContinue |
+      ForEach-Object { try { Stop-Process -Id $_.Id -Force -ErrorAction Stop } catch { } }
+  }
+
+  # Terukur 8 detik sampai qemu benar-benar hilang.
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline -and (Get-WsmQemuMB) -gt 0) {
+    Start-Sleep -Milliseconds 500
+  }
+
+  $after = Get-WsmQemuMB
+  if ($after -gt 0) {
+    Write-Log "runtime WSM masih hidup ($after MB) setelah 30s" 'warn'
+  }
+  return ($before - $after)
+}
+
+# `POST /api/vm/start` mengembalikan {ok, state:ready, ms} seketika, tetapi itu
+# belum berarti guest siap: state melewati waiting_for_guest lebih dulu.
+# Terukur 37 detik sampai state=ready dan guest_connected=true.
+function Wait-WsmReady {
+  param([int]$TimeoutSec = 180)
+
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  $last = $null
+  while ((Get-Date) -lt $deadline) {
+    $last = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 10
+    if ($last -and $last.state -eq 'ready' -and $last.guest_connected) { return $last }
+    Start-Sleep -Seconds 2
+  }
+  return $last
+}
+
+function Start-WsmRuntime {
+  if ((Get-WsmQemuMB) -gt 0) {
+    Write-Log 'runtime WSM sudah jalan'
+    return
+  }
+
+  if (-not (Test-WsmService) -and -not (Start-WsmService)) {
+    Write-Log 'layanan WSM tidak bisa dihubungi; runtime tidak dinyalakan' 'warn'
+    return
+  }
+
+  $s = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 10
+  if ($s -and $s.state -eq 'ready') {
+    Write-Log 'runtime WSM sudah siap' 'ok'
+    return
+  }
+
+  Write-Log "menyalakan runtime WSM (maks ${WsmTimeoutSec}s)"
+  $r = Invoke-WsmApi -Method Post -Path '/api/vm/start' -TimeoutSec 30
+  if (-not $r) {
+    Write-Log 'POST /api/vm/start tidak menjawab' 'error'
+    return
+  }
+
+  $ready = Wait-WsmReady $WsmTimeoutSec
+  if ($ready -and $ready.state -eq 'ready' -and $ready.guest_connected) {
+    Write-Log "runtime WSM siap (working set $($ready.working_set_mb) MB)" 'ok'
+  }
+  else {
+    $st = if ($ready -and $ready.state) { $ready.state } else { 'tidak diketahui' }
+    Write-Log "runtime WSM belum siap (state=$st) setelah ${WsmTimeoutSec}s" 'warn'
+  }
+}
+
+function Invoke-Wsm {
+  $install = Get-WsmInstall
+
+  Write-Host ''
+  Write-Host '  devmode - wsm' -ForegroundColor Cyan
+  Write-Host '  -----------' -ForegroundColor DarkGray
+
+  if (-not $install.Root) {
+    Write-Host '  instalasi     : tidak ditemukan' -ForegroundColor Red
+    Write-Host '  WSM belum terpasang. Jalankan WSM-Setup, lalu ulangi.'
+    Write-Host ''
+    return
+  }
+
+  $ver = if ($install.Version) { " ($($install.Version))" } else { '' }
+  Write-Host ("  instalasi     : {0}{1}" -f $install.Root, $ver)
+
+  $health = Invoke-WsmApi -Path '/api/health' -ReadOnly -TimeoutSec 5
+  if ($health) {
+    Write-Host ("  layanan wsmd  : jalan (127.0.0.1:17421, service {0})" -f $health.version)
+  }
+  else {
+    Write-Host '  layanan wsmd  : tidak listening di 17421' -ForegroundColor Yellow
+  }
+
+  $qemuMB = Get-WsmQemuMB
+  $s = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 10
+  if ($qemuMB -gt 0 -and $s) {
+    Write-Host ("  runtime       : {0}  pid {1}, {2} MB, {3} vCPU, {4} MB dialokasikan" -f `
+      $s.state, $s.pid, $qemuMB, $s.vcpus, $s.ram_mb) -ForegroundColor Yellow
+    $guest = if ($s.guest_connected) { 'terhubung' } else { 'belum terhubung' }
+    Write-Host ("  guest         : {0}" -f $guest)
+  }
+  else {
+    Write-Host '  runtime       : mati' -ForegroundColor Green
+  }
+
+  $apps = Invoke-WsmApi -Path '/api/apps' -ReadOnly -TimeoutSec 10
+  if ($apps) {
+    $list = @($apps)
+    Write-Host ("  app terdaftar : {0}" -f $list.Count)
+    foreach ($a in $list) {
+      Write-Host ("    {0,-30} {1}" -f $a.id, $a.name)
+    }
+  }
+
+  foreach ($pair in @(
+      @('idle-shutdown', '/api/settings/idle-shutdown'),
+      @('auto-start', '/api/settings/auto-start'))) {
+    $o = Invoke-WsmApi -Path $pair[1] -ReadOnly -TimeoutSec 5
+    if ($o) {
+      $on = if ($o.enabled) { 'nyala' } else { 'mati' }
+      Write-Host ("  {0,-13} : {1}" -f $pair[0], $on)
+    }
+  }
+
+  $res = Invoke-WsmApi -Path '/api/settings/resources' -ReadOnly -TimeoutSec 5
+  if ($res) {
+    Write-Host ("  resources     : {0} vCPU / {1} MB (maks host {2} / {3} MB)" -f `
+      $res.cpus, $res.memory_mib, $res.max_cpus, $res.max_mib)
+  }
+
+  $mem = Get-MemInfo
+  Write-Host ("  RAM bebas     : {0} MB dari {1} MB" -f $mem.FreeMB, $mem.TotalMB)
+
+  Write-Host ("  log           : {0}" -f $LogPath) -ForegroundColor DarkGray
+  Write-Host ''
+}
+
 # --- mode: game --------------------------------------------------------------
 
 function Invoke-GameMode {
@@ -630,6 +913,15 @@ function Invoke-GameMode {
     }
   }
 
+  # 6. WSM runtime. The macOS guest under QEMU holds a working set as large as
+  #    the WSL VM, and wsmd stops it politely (measured 8 s). How much comes
+  #    back depends on how long the runtime had been up: 4.5-5.5 GB right after
+  #    a boot, up to around 9 GB after hours of use.
+  $wsmFreed = Stop-WsmRuntime
+  if (-not $DryRun -and $wsmFreed -gt 0) {
+    Write-Log "runtime WSM berhenti, sekitar $wsmFreed MB RAM kembali" 'ok'
+  }
+
   # Pin the GPU before the machine changes: on a hybrid laptop Windows decides
   # per app, and a game launched without an entry can land on the iGPU. This is
   # a registry write, so it is safe (and previewed) in a dry run too.
@@ -642,12 +934,12 @@ function Invoke-GameMode {
     return
   }
 
-  # 6. Power plan.
+  # 7. Power plan.
   if (Set-ActivePowerPlan $SchemeHighPerf) {
     Write-Log 'power plan: High Performance' 'ok'
   }
 
-  # 7. Visual effects: drop animations, shadows and smooth fonts.
+  # 8. Visual effects: drop animations, shadows and smooth fonts.
   if (Set-VisualFxSetting $FxBestPerformance) {
     Write-Log 'efek visual: Adjust for best performance' 'ok'
   }
@@ -707,6 +999,7 @@ function Invoke-WorkMode {
     Write-Log ("  start `"$TrayExe`" --hidden   (bila belum jalan)")
     Write-Log ("  powercfg /setactive {0}   (hanya bila ada plan tersimpan)" -f $(if ($State.powerPlanWork) { $State.powerPlanWork } else { '<tidak ada>' }))
     Write-Log '  VisualFXSetting = 0 (Let Windows choose) + restart explorer'
+    Write-Log '  POST http://127.0.0.1:17421/api/vm/start  (bila WSM terpasang)'
     return
   }
   if ($r.TimedOut) {
@@ -813,6 +1106,11 @@ function Invoke-WorkMode {
     Write-Log "efek visual: Let Windows choose what's best for my computer" 'ok'
   }
 
+  # 8. WSM runtime. Game mode stopped it to give the RAM back; start it again.
+  #    The API answers {ok} immediately and the guest only reports ready after
+  #    booting, so this waits (measured 37 s) rather than trusting the response.
+  Start-WsmRuntime
+
   $State.pending = $false
   $State.at      = (Get-Date).ToString('o')
   Save-State $State
@@ -880,6 +1178,15 @@ function Invoke-Status {
   }
   else {
     Write-Host '  tray Lerd     : mati' -ForegroundColor Green
+  }
+
+  # Process check only, so this stays truthful even when wsmd is not listening.
+  $wsmMB = Get-WsmQemuMB
+  if ($wsmMB -gt 0) {
+    Write-Host ("  WSM runtime   : aktif ({0} MB)" -f $wsmMB) -ForegroundColor Yellow
+  }
+  else {
+    Write-Host '  WSM runtime   : mati' -ForegroundColor Green
   }
 
   # Only probe inside WSL when *this* distro is already running. Checking vmmem
@@ -1092,6 +1399,7 @@ switch ($Mode) {
   'status' { Invoke-Status $state }
   'tune-wsl' { Invoke-TuneWsl }
   'defender' { Invoke-Defender }
+  'wsm' { Invoke-Wsm }
   'toggle' {
     # A run that ended with pending=true did not finish. Re-running the same
     # mode is the safe recovery, so toggle does not flip on incomplete state.

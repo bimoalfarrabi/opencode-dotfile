@@ -3,12 +3,14 @@
 `scripts/devmode.ps1` mengatur dua mode untuk satu mesin Windows dengan WSL2:
 
 - **game**: menghentikan tray Lerd, menjalankan `lerd stop` (graceful, dengan
-  timeout), mematikan VM WSL, pindah ke power plan *High Performance*, dan
-  mengubah efek visual Windows ke *Adjust for best performance*. Lewat flag
-  `-Launch` kamu bisa langsung membuka game atau URI.
+  timeout), mematikan VM WSL, **menghentikan runtime macOS WSM**, pindah ke
+  power plan *High Performance*, dan mengubah efek visual Windows ke *Adjust
+  for best performance*. Lewat flag `-Launch` kamu bisa langsung membuka game
+  atau URI.
 - **work**: mem-boot distro WSL, menunggu systemd siap, menjalankan
-  `lerd start`, memulihkan tray Lerd, mengembalikan power plan sebelumnya, dan
-  mengembalikan efek visual ke *Let Windows choose what's best for my computer*.
+  `lerd start`, memulihkan tray Lerd, mengembalikan power plan sebelumnya,
+  mengembalikan efek visual ke *Let Windows choose what's best for my
+  computer*, dan **menyalakan kembali runtime WSM**.
 
 `status` tidak pernah mem-boot WSL karena tugasnya hanya membaca laporan.
 Sementara `toggle` menjalankan lawan dari mode terakhir yang tercatat. State
@@ -36,12 +38,13 @@ Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
 
 | Perintah | Efek |
 |----------|------|
-| `devmode game` | Matikan tray + `lerd stop` + hentikan VM WSL + power plan High Performance + efek visual best performance |
-| `devmode work` | Boot distro + `lerd start` + pulihkan tray + power plan sebelumnya + efek visual default Windows |
+| `devmode game` | Matikan tray + `lerd stop` + hentikan VM WSL + hentikan runtime macOS WSM + power plan High Performance + efek visual best performance |
+| `devmode work` | Boot distro + `lerd start` + pulihkan tray + power plan sebelumnya + efek visual default Windows + nyalakan runtime WSM |
 | `devmode status` | Laporan baca-saja (mode terakhir, power plan, isi `.wslconfig`); tidak pernah boot WSL |
 | `devmode toggle` | Jalankan lawan mode terakhir (game ↔ work) |
 | `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
 | `devmode defender` | Stop Defender real-time memindai folder game (butuh PowerShell admin) |
+| `devmode wsm` | Laporan baca-saja runtime WSM: instalasi, wsmd, app terdaftar, setelan |
 
 Contoh:
 
@@ -52,6 +55,7 @@ devmode game -AllDistros -DryRun
 devmode work -Distro Ubuntu-24.04
 devmode status
 devmode defender
+devmode wsm
 ```
 
 ## Flag
@@ -67,6 +71,7 @@ devmode defender
 | `-Paths <folder>` | Folder yang di-exclude Defender, dipakai `devmode defender`. Default: `D:\SteamLibrary`, `E:\SteamLibrary`, `D:\Games`, `E:\Games`, `D:\Mods`, `D:\Vortex Mods`. |
 | `-StopTimeoutSec <n>` | Batas waktu `lerd stop` sebelum di-terminate paksa (default 20). |
 | `-BootTimeoutSec <n>` | Batas waktu boot dingin WSL / `lerd start` (default 60). |
+| `-WsmTimeoutSec <n>` | Batas waktu runtime WSM menjadi siap setelah `POST /api/vm/start` (default 180). Terukur 37 detik. |
 
 ## Environment variable
 
@@ -175,6 +180,52 @@ daftarnya tanpa admin.
 
 Default `-Paths`: `D:\SteamLibrary`, `E:\SteamLibrary`, `D:\Games`, `E:\Games`,
 `D:\Mods`, `D:\Vortex Mods`. Sesuaikan dengan `-Paths` di mesin lain.
+
+## WSM (Windows Subsystem for macOS)
+
+WSM menjalankan guest macOS di dalam QEMU. Working set-nya sebesar VM WSL,
+terukur 4,5–5,5 GB saat runtime baru boot dan sekitar 9 GB setelah ia
+berjalan berjam-jam. Karena itu `devmode game` menghentikannya juga, dan
+`devmode work` menyalakannya kembali.
+
+Yang mengendalikannya bukan `wsm.exe`. CLI itu tidak punya perintah start
+maupun stop, dan `wsm launch` terdokumentasi di usage-nya tetapi tidak
+diimplementasi: `wsm_cli.cpp` jatuh ke `print_usage()` lalu keluar dengan
+exit 1. Kendali yang sebenarnya ada di **wsmd**, host service yang
+*listening* di TCP `127.0.0.1:17421`:
+
+| Endpoint | Isi |
+|----------|-----|
+| `GET /api/health` | `{status, version, service}` |
+| `GET /api/vm/status` | `{state, pid, working_set_mb, guest_connected, vcpus, ram_mb}` |
+| `POST /api/vm/start` | `{ok, state, ms}` |
+| `POST /api/vm/stop` | `{ok, state}` |
+| `GET /api/apps` | daftar app macOS terdaftar |
+| `GET /api/settings/idle-shutdown` dan `.../auto-start` | setelan runtime |
+| `GET /api/settings/resources` | alokasi vCPU dan RAM |
+
+Waktu yang terukur di mesin ini:
+
+| Langkah | Waktu |
+|---------|-------|
+| `POST /api/vm/stop` sampai qemu hilang | 8 detik |
+| `POST /api/vm/start` sampai `state=ready` dan `guest_connected` | 37 detik |
+
+`POST /api/vm/start` mengembalikan `{ok}` seketika, jadi script tidak
+mempercayai respons itu. Ia menunggu `state=ready` dan `guest_connected`
+benar-benar tercapai, dengan batas `-WsmTimeoutSec` (default 180).
+
+wsmd bukan Windows service dan tidak terdaftar di HKCU Run, sehingga ia bisa
+saja belum jalan saat devmode dipanggil. `Start-WsmService` menyalakannya
+dari `<WSM root>\bin\wsmd.exe` seperti `wsmlaunch --background`, lalu
+menunggu port-nya *listening*. Bila itu gagal, `game` tetap menghentikan qemu
+langsung; hanya guest-nya tidak shutdown rapi.
+
+Lokasi instalasi dibaca dari registry Uninstall dan tidak diasumsikan,
+karena installer WSM bertanya di mana ia harus memasang file.
+
+`devmode wsm` mencetak semua itu sebagai laporan baca-saja: instalasi dan
+versinya, keadaan wsmd, runtime, daftar app, setelan, dan RAM bebas.
 
 ## Batasan
 

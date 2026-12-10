@@ -270,14 +270,15 @@ per platform di [docs/addons.md](docs/addons.md).
 WSL2. Setup menyalin wrapper `devmode.cmd` beserta `devmode.ps1` ke
 `~/.local/bin`, jadi perintahnya bisa langsung diketik dari mana pun.
 
-- `devmode game` mematikan VM WSL dan Lerd, pindah ke power plan High
-  Performance, dan menurunkan efek visual ke best performance.
-- `devmode work` mem-boot distro, menjalankan `lerd start`, memulihkan power
-  plan, dan mengembalikan efek visual ke default Windows.
+- `devmode game` mematikan VM WSL, Lerd, dan runtime macOS WSM, pindah ke
+  power plan High Performance, dan menurunkan efek visual ke best performance.
+- `devmode work` mem-boot distro, menjalankan `lerd start`, menyalakan kembali
+  runtime WSM, memulihkan power plan, dan mengembalikan efek visual ke default
+  Windows.
 
-Perintah lain: `status`, `toggle`, `tune-wsl` (untuk `.wslconfig`), dan
-`defender` (exclusion folder game). Detail, flag, dan log:
-[docs/devmode.md](docs/devmode.md).
+Perintah lain: `status`, `toggle`, `tune-wsl` (untuk `.wslconfig`), `defender`
+(exclusion folder game), dan `wsm` (laporan runtime WSM). Detail, flag, dan
+log: [docs/devmode.md](docs/devmode.md).
 
 ## Obscura
 
