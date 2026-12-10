@@ -1734,6 +1734,32 @@
             "cache_write": 0
           }
         },
+        "deepseek-v4.1-flash-1017:fast": {
+          "name": "deepseek-v4.1-flash-1017:fast",
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.0897,
+            "output": 0.3786,
+            "cache_read": 0.0018,
+            "cache_write": 0
+          }
+        },
         "deepseek-v4.1-flash-abliterated": {
           "name": "deepseek-v4.1-flash-abliterated",
           "limit": {
@@ -2378,6 +2404,32 @@
             "cache_write": 0
           }
         },
+        "inkling-2-mini": {
+          "name": "inkling-2-mini",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.08955,
+            "output": 0.01791,
+            "cache_read": 0.3582,
+            "cache_write": 0
+          }
+        },
         "inkling-2-mini-abliterated": {
           "name": "inkling-2-mini-abliterated",
           "limit": {
@@ -2524,6 +2576,31 @@
             "input": 0.4,
             "output": 2,
             "cache_read": 0.04,
+            "cache_write": 0
+          }
+        },
+        "kimi-k3.1-pro-abliterated": {
+          "name": "kimi-k3.1-pro-abliterated",
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 2.388,
+            "output": 9.552,
+            "cache_read": 0.2388,
             "cache_write": 0
           }
         },
@@ -2761,6 +2838,32 @@
             "cache_write": 0
           }
         },
+        "qwen4-35b-a3b": {
+          "name": "qwen4-35b-a3b",
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.07164,
+            "output": 0.003582,
+            "cache_read": 0.42984,
+            "cache_write": 0
+          }
+        },
         "qwen4-35b-a3b-obliterated": {
           "name": "qwen4-35b-a3b-obliterated",
           "limit": {
@@ -2784,6 +2887,32 @@
             "input": 0.0975,
             "output": 0.2925,
             "cache_read": 0.02,
+            "cache_write": 0
+          }
+        },
+        "qwen4-35b-a3b-uncensored": {
+          "name": "qwen4-35b-a3b-uncensored",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.085968,
+            "output": 0.515808,
+            "cache_read": 0.0042984,
             "cache_write": 0
           }
         },
@@ -2836,6 +2965,32 @@
             "input": 0.0004,
             "output": 0.0009,
             "cache_read": 0.0001,
+            "cache_write": 0
+          }
+        },
+        "subq-savant-1.4": {
+          "name": "subq-savant-1.4",
+          "limit": {
+            "context": 4194304,
+            "output": 4194304
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cache_read": 0,
             "cache_write": 0
           }
         },
@@ -3077,6 +3232,39 @@
             "input": 0.07,
             "output": 0.35,
             "cache_read": 0.002
+          }
+        },
+        "muse-ember-1-1:free": {
+          "name": "Muse Ember 1.1",
+          "limit": {
+            "context": 1048576,
+            "output": 524288
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "cost": {
+            "input": 0.0429,
+            "output": 0.1571,
+            "cache_read": 0.0014
           }
         },
         "nemotron-3-5-lightning:free": {
