@@ -298,6 +298,81 @@ Jebakan yang terukur saat menguji:
 - `ls ~/Windows` di guest bisa menolak `Operation not permitted` walau
   mount-nya ada. Itu izin TCC, bukan mount yang mati.
 
+## Koeksistensi WSL + WSM
+
+Kedua VM berbagi satu mesin 32,5 GB. Angka yang terukur di mesin ini:
+
+| Komponen | Batas | Pakai nyata |
+|----------|-------|-------------|
+| VM WSL | default 50% RAM host (guest melihat ~15,9 GB) | vmmem 2,3 GB saat idle |
+| WSM qemu | 8 vCPU / 5120 MB di `vm.toml` | 5,7 GB saat warm, 0 saat idle |
+| Windows + app | - | Brave ~2,8 GB, Memory Compression 1,2 GB |
+
+Dua sinyal tekanan terukur: Memory Compression 1.242 MB, dan puncak
+aritmetika WSL 16 GB + WSM 5,7 GB + Windows yang mentok. Strategi
+berlapisnya: plafon untuk WSL, time-sharing yang sudah terpasang, dan
+ukuran WSM sesuai beban.
+
+### Plafon memori WSL
+
+`memory=12GB` sudah tertulis di `.wslconfig`. Default WSL adalah 50% RAM
+host (terukur: guest melihat ~15,9 GB dari 32,5 GB), sehingga tanpa cap
+vmmem boleh tumbuh sampai bertabrakan dengan runtime WSM.
+
+Cap-nya baru berlaku setelah `wsl --shutdown` dari PowerShell atau reboot.
+Verifikasinya: `MemTotal` di guest harus turun ke ~12 GB.
+
+Cap ini murah karena `autoMemoryReclaim=gradual` sudah mengembalikan
+memori guest ke host saat idle (terukur: vmmem turun ke 2,3 GB). Cap hanya
+mengikat saat build berat, yaitu saat WSM juga sedang berguna. Swap 4 GB
+di guest menampung kelebihannya. `setup-wsl2.sh` menulis `.wslconfig`
+merge-style, jadi `memory=12GB` aman saat setup dijalankan ulang.
+
+`processors=` sengaja tidak di-cap. Build berat WSL butuh 16 thread, dan
+oversubscription (WSL 16 + WSM 8 vCPU = 24/16) hanya menyakitkan kalau
+kedua VM jenuh bersamaan, yang jarang terjadi.
+
+### Ukuran WSM sesuai beban
+
+`POST /api/settings/resources` dengan body `"<cpus> <memory MiB>"`, dipisah
+spasi, misal `6 4096`. Terverifikasi di mesin ini:
+
+- body ditulis ke `vm.toml` lewat `reims set --cpus --memory`, jadi persisten;
+- berlaku di start runtime berikutnya, bukan live: saat runtime jalan,
+  respons membawa `restart_needed: true`;
+- rentang mesin ini 2-16 vCPU dan 4096-21504 MiB, dibulatkan ke kelipatan
+  256; di luar rentang respons 400.
+
+Tabel beban dari README WSM:
+
+| Beban | RAM guest | vCPU |
+|-------|-----------|------|
+| App harian (Safari, Finder) | 4096 | 4-6 |
+| Xcode | ~4096 | sesuai beban |
+| iOS Simulator | 8192+ | 6+ |
+
+Konsekarinya 8 vCPU / 5120 MB itu murah hati untuk app harian. Turunkan ke
+`6 4096` di hari santai dan naikkan ke `8 8192` di hari Xcode atau
+Simulator.
+
+```powershell
+Invoke-WebRequest http://127.0.0.1:17421/api/settings/resources -Method Post -Body '6 4096'
+```
+
+### Yang tidak perlu disentuh
+
+- `networkingMode=mirrored`: WSL, WSM, dan Windows berbagi satu stack
+  jaringan, tidak ada dobel.
+- `sparseVhd` + `autoMemoryReclaim` (WSL); `detect-zeroes=on` + alur
+  `compact-pending` (WSM). `/api/vm/compact` menjadwalkan pembersihan disk
+  untuk idle berikutnya; disk bebas masih 135 GB.
+- GPU: WSM di iGPU via reims-vgpu, RTX 3060 untuk Windows lewat
+  `UserGpuPreferences`.
+- `instanceIdleTimeout=-1`: opencode hidup di dalam WSL, jadi VM tidak
+  boleh dimatikan oleh timer idle.
+- `idle-shutdown` + `auto-start` sudah terukur di atas: hangat saat login
+  itu murah karena idle-shutdown menutup runtime ~10 menit setelah idle.
+
 ## Batasan
 
 - Selama game mode, memanggil `lerd` dari sisi Windows mem-bangunkan VM WSL
