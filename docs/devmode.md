@@ -227,6 +227,27 @@ karena installer WSM bertanya di mana ia harus memasang file.
 `devmode wsm` mencetak semua itu sebagai laporan baca-saja: instalasi dan
 versinya, keadaan wsmd, runtime, daftar app, setelan, dan RAM bebas.
 
+Dua setelan runtime tidak dipegang devmode. Keduanya hidup di sisi WSM dan
+bisa dibalik lewat API yang sama, tanpa membuka WSM Manager:
+
+| Setelan | Efek saat nyala |
+|---------|-----------------|
+| `idle-shutdown` | Runtime yang pause karena idle dimatikan sungguhan, jadi RAM-nya kembali. App berikutnya membuka dengan cold start. |
+| `auto-start` | `wsmlaunch --background` dijalankan saat login, sehingga wsmd menyalakan runtime beberapa detik setelah start dan app pertama terbuka cepat. |
+
+Urutan itu terbaca dari `wsmd.cpp`: idle 3 menit tanpa jendela app dan tanpa
+aktivitas memicu `pause`; dengan `idle-shutdown` nyala, 7 menit setelah pause
+macOS di-shutdown. Total sekitar 10 menit, sesuai komentar di sumbernya.
+
+Keduanya hanya marker file di `<WSM root>\runtime\config\`. `auto-start` juga
+menulis entri HKCU Run bernilai `"<WSM root>\bin\wsmlaunch.exe" --background`.
+
+```powershell
+# ganti on dengan off untuk mematikan
+Invoke-WebRequest http://127.0.0.1:17421/api/settings/idle-shutdown -Method Post -Body on
+Invoke-WebRequest http://127.0.0.1:17421/api/settings/auto-start    -Method Post -Body off
+```
+
 ## Batasan
 
 - Selama game mode, memanggil `lerd` dari sisi Windows mem-bangunkan VM WSL
