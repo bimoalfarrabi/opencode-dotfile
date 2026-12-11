@@ -18,6 +18,8 @@
  *   {{WEB_SEARCH_MCP_DIR}} -> web-search MCP checkout (dist/index.js)
  *   {{COMPASS_MCP_BIN}}  -> compass-mcp.exe (Compass browser MCP; WSL only — the
  *                           Windows-mounted path, resolved via /mnt/c)
+ *   {{PRISM_MCP_BIN}}    -> prism-native-host.exe (Prism download manager MCP;
+ *                           WSL only — same /mnt/c resolution)
  *
  * {env:VAR} placeholders are passed through unchanged — OpenCode resolves them
  * from the environment at runtime, which the setup scripts populate from
@@ -157,6 +159,27 @@ function resolveCompassBin() {
   return "";
 }
 const COMPASS_MCP_BIN = resolveCompassBin();
+// prism MCP: the Prism download manager (Windows) ships prism-native-host.exe
+// in %LOCALAPPDATA%\Prism. Called with the `mcp` argument it serves MCP over
+// stdio to the running Prism app (download queues, files, stats). Same WSL
+// pattern as Compass: glob /mnt/c/Users/*/AppData/Local/Prism/..., no
+// hardcoded username; empty renders the server disabled (see below).
+// Override via env. See docs/prism.md.
+function resolvePrismBin() {
+  if (process.env.PRISM_MCP_BIN) return process.env.PRISM_MCP_BIN;
+  if (process.platform !== "linux") return "";
+  const usersRoot = "/mnt/c/Users";
+  try {
+    for (const name of readdirSync(usersRoot)) {
+      const candidate = join(usersRoot, name, "AppData", "Local", "Prism", "prism-native-host.exe");
+      if (existsSync(candidate)) return candidate;
+    }
+  } catch {
+    // /mnt/c not mounted (non-WSL Linux) — Prism is a Windows app
+  }
+  return "";
+}
+const PRISM_MCP_BIN = resolvePrismBin();
 
 // ---- Which config dir? ----------------------------------------------------
 // Windows: %USERPROFILE%\.config\opencode  (same logical location as Linux ~/.config/opencode)
@@ -181,13 +204,17 @@ const rendered0 = template
   .replaceAll("{{REA_GHIDRA_DIR}}", escapeJsonPath(REA_GHIDRA_DIR))
   .replaceAll("{{REA_JAVA_HOME}}", escapeJsonPath(REA_JAVA_HOME))
   .replaceAll("{{WEB_SEARCH_MCP_DIR}}", escapeJsonPath(WEB_SEARCH_MCP_DIR))
-  .replaceAll("{{COMPASS_MCP_BIN}}", escapeJsonPath(COMPASS_MCP_BIN));
-// No compass-mcp.exe resolved (not WSL, or Compass not installed): render the
+  .replaceAll("{{COMPASS_MCP_BIN}}", escapeJsonPath(COMPASS_MCP_BIN))
+  .replaceAll("{{PRISM_MCP_BIN}}", escapeJsonPath(PRISM_MCP_BIN));
+// No Windows app resolved (not WSL, or the app is not installed): render the
 // server disabled rather than with an empty command that fails to spawn.
-// Scoped to the compass block — the first "enabled": true after it is its own.
-const rendered = COMPASS_MCP_BIN
+// Scoped to each block — the first "enabled": true after it is its own.
+const rendered1 = COMPASS_MCP_BIN
   ? rendered0
   : rendered0.replace(/("compass": \{[\s\S]*?"enabled":) true/, "$1 false");
+const rendered = PRISM_MCP_BIN
+  ? rendered1
+  : rendered1.replace(/("prism": \{[\s\S]*?"enabled":) true/, "$1 false");
 
 // Validate final JSON is well-formed (template is JSON with {{}} tokens only)
 JSON.parse(rendered);
@@ -207,6 +234,7 @@ console.log(`  REA_GHIDRA_DIR  = ${REA_GHIDRA_DIR || "(unset — rea Ghidra tool
 console.log(`  REA_JAVA_HOME   = ${REA_JAVA_HOME || "(unset)"}`);
 console.log(`  WEB_SEARCH_DIR  = ${WEB_SEARCH_MCP_DIR}`);
 console.log(`  COMPASS_MCP_BIN = ${COMPASS_MCP_BIN || "(unset — compass MCP disabled)"}`);
+console.log(`  PRISM_MCP_BIN   = ${PRISM_MCP_BIN || "(unset — prism MCP disabled)"}`);
 console.log(`  OPENCODE_CONFIG = ${out}`);
 if (!existsSync(OPEN_DESIGN_DIR)) {
   console.warn(`WARN: OPEN_DESIGN_DIR does not exist: ${OPEN_DESIGN_DIR}`);
@@ -219,6 +247,9 @@ if (!existsSync(join(WEB_SEARCH_MCP_DIR, "dist", "index.js"))) {
 }
 if (COMPASS_MCP_BIN && !existsSync(COMPASS_MCP_BIN)) {
   console.warn(`WARN: compass MCP binary not found: ${COMPASS_MCP_BIN} — install Compass on Windows (see docs/compass.md)`);
+}
+if (PRISM_MCP_BIN && !existsSync(PRISM_MCP_BIN)) {
+  console.warn(`WARN: prism MCP binary not found: ${PRISM_MCP_BIN} — install Prism on Windows (see docs/prism.md)`);
 }
 if (REA_GHIDRA_DIR && !existsSync(REA_GHIDRA_DIR)) {
   console.warn(`WARN: REA_GHIDRA_DIR does not exist: ${REA_GHIDRA_DIR}`);

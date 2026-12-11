@@ -19,6 +19,14 @@
       ],
       "enabled": true
     },
+    "prism": {
+      "type": "local",
+      "command": [
+        "{{PRISM_MCP_BIN}}",
+        "mcp"
+      ],
+      "enabled": true
+    },
     "headroom": {
       "enabled": false,
       "type": "local",

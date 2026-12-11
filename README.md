@@ -329,6 +329,25 @@ dan di mesin tanpa Compass server ini di-render nonaktif. Syaratnya:
 Detail lengkap (35 tool, batasan profil/space, cara verifikasi):
 [docs/compass.md](docs/compass.md).
 
+## Prism
+
+Download manager Prism (Windows) juga membawa MCP server stdio sendiri
+(`prism-native-host.exe mcp` di `%LOCALAPPDATA%\Prism`). Pola aksesnya sama
+seperti Compass: dieksekusi langsung dari WSL lewat WSLInterop, berbicara ke
+proses `prism.exe` yang berjalan — daftar download, antrean, statistik,
+bahkan menambah download baru (file, video, magnet).
+
+```sh
+opencode mcp add prism --global -- "/mnt/c/Users/<user>/AppData/Local/Prism/prism-native-host.exe" mcp
+```
+
+Di repo ini wiring-nya lewat token `{{PRISM_MCP_BIN}}` dengan resolver yang
+sama seperti Compass (glob `/mnt/c/Users/*/...`, nonaktif otomatis bila exe
+tidak ditemukan). Argumen `mcp` wajib ada; tanpa itu exe berjalan sebagai
+native host biasa. Syaratnya: **Prism sedang terbuka**.
+
+Detail lengkap (13 tool, cara verifikasi): [docs/prism.md](docs/prism.md).
+
 ## oh-my-opencode-slim
 
 Preset `config/oh-my-opencode-slim.json` mengatur **role agent ke model**; preset
@@ -392,6 +411,7 @@ Terdaftar di `config/opencode.json.template.mcp`.
 | **rea** | local | aktif | Reverse engineering (`npx -y rea-agents@7.0.0 mcp`) via wrapper `~/.local/bin/rea-mcp`: binary, Electron, browser, firmware. Wrapper menjalankan Node 24 milik lerd karena rea 7 butuh Node >= 24.22.1. `GHIDRA_INSTALL_DIR`/`JAVA_HOME` via token `{{REA_GHIDRA_DIR}}`/`{{REA_JAVA_HOME}}`; kosong berarti tool Ghidra mati, sisanya tetap jalan. |
 | **web-search** | local | aktif | Search web lokal (`{{WEB_SEARCH_MCP_DIR}}/dist/index.js`). Checkout `mcp-servers/web-search-mcp`, harus di-build dulu. |
 | **compass** | local (WSL→Windows) | aktif | Browser Compass Windows via WSLInterop (`compass-mcp.exe`, token `{{COMPASS_MCP_BIN}}` di-glob dari `/mnt/c/Users/*`): 35 tool baca/interaksi tab yang terbuka. Compass harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/compass.md](docs/compass.md). |
+| **prism** | local (WSL→Windows) | aktif | Download manager Prism Windows via WSLInterop (`prism-native-host.exe mcp`, token `{{PRISM_MCP_BIN}}`): 13 tool daftar/antrean/statistik download, tambah download (file/video/magnet). Prism harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/prism.md](docs/prism.md). |
 | **headroom** | local | nonaktif | Dimatikan; path binary via `{{HEADROOM_BIN}}`. |
 
 ### Providers model
