@@ -16,6 +16,8 @@
  *   {{REA_GHIDRA_DIR}}   -> Ghidra install dir for the rea MCP server
  *   {{REA_JAVA_HOME}}    -> JDK home for the rea MCP server
  *   {{WEB_SEARCH_MCP_DIR}} -> web-search MCP checkout (dist/index.js)
+ *   {{COMPASS_MCP_BIN}}  -> compass-mcp.exe (Compass browser MCP; WSL only — the
+ *                           Windows-mounted path, resolved via /mnt/c)
  *
  * {env:VAR} placeholders are passed through unchanged — OpenCode resolves them
  * from the environment at runtime, which the setup scripts populate from
@@ -131,6 +133,30 @@ const REA_JAVA_HOME = process.env.REA_JAVA_HOME
 const WEB_SEARCH_REPO = join(REPO, "mcp-servers", "web-search-mcp");
 const WEB_SEARCH_MCP_DIR = process.env.WEB_SEARCH_MCP_DIR
   || (existsSync(WEB_SEARCH_REPO) ? WEB_SEARCH_REPO : join(HOME, "mcp-servers", "web-search-mcp"));
+// compass MCP: the Compass browser (Windows) ships compass-mcp.exe next to
+// compass.exe in %LOCALAPPDATA%\Compass\Application. From WSL it is reachable
+// through the Windows mount and executed via WSLInterop — no bridge needed.
+// The username segment is machine-specific, so resolve it by globbing
+// /mnt/c/Users/*/AppData/Local/Compass/Application/compass-mcp.exe instead of
+// hardcoding a user home. Empty means "no Compass on this machine": the
+// template keeps enabled:true (the WSL case) and the renderer flips it to
+// false below so the server does not fail to spawn on every start.
+// Override via env. See docs/compass.md.
+function resolveCompassBin() {
+  if (process.env.COMPASS_MCP_BIN) return process.env.COMPASS_MCP_BIN;
+  if (process.platform !== "linux") return "";
+  const usersRoot = "/mnt/c/Users";
+  try {
+    for (const name of readdirSync(usersRoot)) {
+      const candidate = join(usersRoot, name, "AppData", "Local", "Compass", "Application", "compass-mcp.exe");
+      if (existsSync(candidate)) return candidate;
+    }
+  } catch {
+    // /mnt/c not mounted (non-WSL Linux) — Compass is a Windows app
+  }
+  return "";
+}
+const COMPASS_MCP_BIN = resolveCompassBin();
 
 // ---- Which config dir? ----------------------------------------------------
 // Windows: %USERPROFILE%\.config\opencode  (same logical location as Linux ~/.config/opencode)
@@ -145,7 +171,7 @@ const template = readFileSync(join(REPO, "config", "opencode.json.template"), "u
 // on native Windows. Forward-slash Linux paths are unaffected.
 const escapeJsonPath = (p) => p.replaceAll("\\", "\\\\");
 
-const rendered = template
+const rendered0 = template
   .replaceAll("{{OPEN_DESIGN_DIR}}", escapeJsonPath(OPEN_DESIGN_DIR))
   .replaceAll("{{NODE_BIN}}", escapeJsonPath(NODE_BIN))
   .replaceAll("{{REA_MCP_BIN}}", escapeJsonPath(REA_MCP_BIN))
@@ -154,7 +180,14 @@ const rendered = template
   .replaceAll("{{OBSCURA_BIN}}", escapeJsonPath(OBSCURA_BIN))
   .replaceAll("{{REA_GHIDRA_DIR}}", escapeJsonPath(REA_GHIDRA_DIR))
   .replaceAll("{{REA_JAVA_HOME}}", escapeJsonPath(REA_JAVA_HOME))
-  .replaceAll("{{WEB_SEARCH_MCP_DIR}}", escapeJsonPath(WEB_SEARCH_MCP_DIR));
+  .replaceAll("{{WEB_SEARCH_MCP_DIR}}", escapeJsonPath(WEB_SEARCH_MCP_DIR))
+  .replaceAll("{{COMPASS_MCP_BIN}}", escapeJsonPath(COMPASS_MCP_BIN));
+// No compass-mcp.exe resolved (not WSL, or Compass not installed): render the
+// server disabled rather than with an empty command that fails to spawn.
+// Scoped to the compass block — the first "enabled": true after it is its own.
+const rendered = COMPASS_MCP_BIN
+  ? rendered0
+  : rendered0.replace(/("compass": \{[\s\S]*?"enabled":) true/, "$1 false");
 
 // Validate final JSON is well-formed (template is JSON with {{}} tokens only)
 JSON.parse(rendered);
@@ -173,6 +206,7 @@ console.log(`  OBSCURA_BIN     = ${OBSCURA_BIN}`);
 console.log(`  REA_GHIDRA_DIR  = ${REA_GHIDRA_DIR || "(unset — rea Ghidra tools disabled)"}`);
 console.log(`  REA_JAVA_HOME   = ${REA_JAVA_HOME || "(unset)"}`);
 console.log(`  WEB_SEARCH_DIR  = ${WEB_SEARCH_MCP_DIR}`);
+console.log(`  COMPASS_MCP_BIN = ${COMPASS_MCP_BIN || "(unset — compass MCP disabled)"}`);
 console.log(`  OPENCODE_CONFIG = ${out}`);
 if (!existsSync(OPEN_DESIGN_DIR)) {
   console.warn(`WARN: OPEN_DESIGN_DIR does not exist: ${OPEN_DESIGN_DIR}`);
@@ -182,6 +216,9 @@ if (!existsSync(REA_MCP_BIN)) {
 }
 if (!existsSync(join(WEB_SEARCH_MCP_DIR, "dist", "index.js"))) {
   console.warn(`WARN: web-search MCP not built: ${join(WEB_SEARCH_MCP_DIR, "dist", "index.js")}`);
+}
+if (COMPASS_MCP_BIN && !existsSync(COMPASS_MCP_BIN)) {
+  console.warn(`WARN: compass MCP binary not found: ${COMPASS_MCP_BIN} — install Compass on Windows (see docs/compass.md)`);
 }
 if (REA_GHIDRA_DIR && !existsSync(REA_GHIDRA_DIR)) {
   console.warn(`WARN: REA_GHIDRA_DIR does not exist: ${REA_GHIDRA_DIR}`);

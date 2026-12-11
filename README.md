@@ -307,6 +307,28 @@ membuka dev server lokal; tanpa itu SSRF guard menolak `127.0.0.1` dan `*.test`.
 Detail lengkap (varian rilis, 38 tool, hasil uji fingerprint, batasan, dan
 pemakaian sebagai CDP server): [docs/obscura.md](docs/obscura.md).
 
+## Compass
+
+Browser Compass (Windows) membawa MCP server stdio sendiri
+(`compass-mcp.exe` di `%LOCALAPPDATA%\Compass\Application`). Dari WSL exe itu
+bisa dieksekusi langsung lewat WSLInterop dan berbicara MCP ke tab yang
+sedang terbuka di browser Windows — termasuk halaman yang sudah login
+sebagai user. Tidak ada bridge dan tidak ada proses tambahan di Linux.
+
+```sh
+opencode mcp add compass --global -- "/mnt/c/Users/<user>/AppData/Local/Compass/Application/compass-mcp.exe"
+```
+
+Di repo ini wiring-nya lewat token `{{COMPASS_MCP_BIN}}`: renderer
+meng-glob `/mnt/c/Users/*/.../compass-mcp.exe` (username tidak di-hardcode),
+dan di mesin tanpa Compass server ini di-render nonaktif. Syaratnya:
+**browser Compass sedang terbuka**, dan tool manajemen tab
+(`list_tabs`/`open_tab`/`select_tab`/`close_tab`) butuh setting
+*"Let Claude use the whole browser"* aktif di Compass.
+
+Detail lengkap (35 tool, batasan profil/space, cara verifikasi):
+[docs/compass.md](docs/compass.md).
+
 ## oh-my-opencode-slim
 
 Preset `config/oh-my-opencode-slim.json` mengatur **role agent ke model**; preset
@@ -369,6 +391,7 @@ Terdaftar di `config/opencode.json.template.mcp`.
 | **obscura** | local | aktif | Browser headless Rust (`obscura mcp --stealth --allow-private-network`), 38 tool: navigate, snapshot, click, fill form, extract, tab, cookie/session, screenshot, PDF. Pengganti headless Chrome yang jauh lebih ringan; `--allow-private-network` agar bisa membuka dev server lokal. Path via token `{{OBSCURA_BIN}}`. Detail: [docs/obscura.md](docs/obscura.md). |
 | **rea** | local | aktif | Reverse engineering (`npx -y rea-agents@7.0.0 mcp`) via wrapper `~/.local/bin/rea-mcp`: binary, Electron, browser, firmware. Wrapper menjalankan Node 24 milik lerd karena rea 7 butuh Node >= 24.22.1. `GHIDRA_INSTALL_DIR`/`JAVA_HOME` via token `{{REA_GHIDRA_DIR}}`/`{{REA_JAVA_HOME}}`; kosong berarti tool Ghidra mati, sisanya tetap jalan. |
 | **web-search** | local | aktif | Search web lokal (`{{WEB_SEARCH_MCP_DIR}}/dist/index.js`). Checkout `mcp-servers/web-search-mcp`, harus di-build dulu. |
+| **compass** | local (WSL→Windows) | aktif | Browser Compass Windows via WSLInterop (`compass-mcp.exe`, token `{{COMPASS_MCP_BIN}}` di-glob dari `/mnt/c/Users/*`): 35 tool baca/interaksi tab yang terbuka. Compass harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/compass.md](docs/compass.md). |
 | **headroom** | local | nonaktif | Dimatikan; path binary via `{{HEADROOM_BIN}}`. |
 
 ### Providers model

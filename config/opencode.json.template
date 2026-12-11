@@ -12,6 +12,13 @@
     ]
   },
   "mcp": {
+    "compass": {
+      "type": "local",
+      "command": [
+        "{{COMPASS_MCP_BIN}}"
+      ],
+      "enabled": true
+    },
     "headroom": {
       "enabled": false,
       "type": "local",
