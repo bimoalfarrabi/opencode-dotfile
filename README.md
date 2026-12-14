@@ -348,6 +348,26 @@ native host biasa. Syaratnya: **Prism sedang terbuka**.
 
 Detail lengkap (13 tool, cara verifikasi): [docs/prism.md](docs/prism.md).
 
+## Bruno
+
+Bruno (alternatif Postman) memasang MCP server resmi
+(`@usebruno/mcp`, dijalankan `npx`) yang memberi agent akses baca, tulis,
+dan eksekusi collection API Bruno di disk — tanpa app desktop terbuka.
+
+```sh
+opencode mcp add bruno --global -- npx -y @usebruno/mcp
+```
+
+Di repo ini terdaftar sebagai `bruno` (local) di `mcp.bruno` tanpa token
+path. Mode bebas: tidak ada `--collection`, jadi path absolut collection
+mana pun bisa langsung dipakai (`/mnt/c/...` untuk collection Windows);
+auto-discovery dari preferensi desktop Bruno tidak terbaca karena server
+jalan di WSL. Pin collection tertentu lewat `--collection <path>` di array
+`command`.
+
+Detail lengkap (17 tool, batasan `{{process.env.*}}`, cara verifikasi):
+[docs/bruno.md](docs/bruno.md).
+
 ## oh-my-opencode-slim
 
 Preset `config/oh-my-opencode-slim.json` mengatur **role agent ke model**; preset
@@ -412,6 +432,7 @@ Terdaftar di `config/opencode.json.template.mcp`.
 | **web-search** | local | aktif | Search web lokal (`{{WEB_SEARCH_MCP_DIR}}/dist/index.js`). Checkout `mcp-servers/web-search-mcp`, harus di-build dulu. |
 | **compass** | local (WSL→Windows) | aktif | Browser Compass Windows via WSLInterop (`compass-mcp.exe`, token `{{COMPASS_MCP_BIN}}` di-glob dari `/mnt/c/Users/*`): 35 tool baca/interaksi tab yang terbuka. Compass harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/compass.md](docs/compass.md). |
 | **prism** | local (WSL→Windows) | aktif | Download manager Prism Windows via WSLInterop (`prism-native-host.exe mcp`, token `{{PRISM_MCP_BIN}}`): 13 tool daftar/antrean/statistik download, tambah download (file/video/magnet). Prism harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/prism.md](docs/prism.md). |
+| **bruno** | local | aktif | Bruno MCP (`npx -y @usebruno/mcp`): 17 tool baca/tulis/eksekusi collection API Bruno (alternatif Postman). Mode bebas tanpa `--collection`: path absolut `/mnt/c/...` diterima langsung; auto-discovery desktop Windows tidak terbaca dari WSL. Detail: [docs/bruno.md](docs/bruno.md). |
 | **headroom** | local | nonaktif | Dimatikan; path binary via `{{HEADROOM_BIN}}`. |
 
 ### Providers model

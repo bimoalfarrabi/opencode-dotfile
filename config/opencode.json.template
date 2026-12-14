@@ -118,6 +118,15 @@
         "{{WEB_SEARCH_MCP_DIR}}/dist/index.js"
       ],
       "enabled": true
+    },
+    "bruno": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@usebruno/mcp"
+      ],
+      "enabled": true
     }
   },
   "$schema": "https://opencode.ai/config.json",
