@@ -1706,58 +1706,6 @@
             "cache_write": 0
           }
         },
-        "deepseek-v4.1-flash-1017-free": {
-          "name": "deepseek-v4.1-flash-1017-free",
-          "limit": {
-            "context": 1048576,
-            "output": 393216
-          },
-          "capabilities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": false
-            }
-          },
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cache_read": 0,
-            "cache_write": 0
-          }
-        },
-        "deepseek-v4.1-flash-1017:cheap": {
-          "name": "deepseek-v4.1-flash-1017:cheap",
-          "limit": {
-            "context": 1048576,
-            "output": 393216
-          },
-          "capabilities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": false
-            }
-          },
-          "cost": {
-            "input": 0.001,
-            "output": 0.004,
-            "cache_read": 0.0001,
-            "cache_write": 0
-          }
-        },
         "deepseek-v4.1-flash-1017:fast": {
           "name": "deepseek-v4.1-flash-1017:fast",
           "limit": {
@@ -2273,6 +2221,32 @@
             "cache_write": 0.10955
           }
         },
+        "gpt-6.3-astra": {
+          "name": "gpt-6.3-astra",
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.16345,
+            "output": 0.81725,
+            "cache_read": 0.00805,
+            "cache_write": 0
+          }
+        },
         "grok-4.6": {
           "name": "grok-4.6",
           "limit": {
@@ -2476,31 +2450,6 @@
             "input": 0.18,
             "output": 0.45,
             "cache_read": 0.04,
-            "cache_write": 0
-          }
-        },
-        "inkling-2-mini-obliterated": {
-          "name": "inkling-2-mini-obliterated",
-          "limit": {
-            "context": 1048576,
-            "output": 1048576
-          },
-          "capabilities": {
-            "input": [
-              "text"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": false
-            }
-          },
-          "cost": {
-            "input": 0.1125,
-            "output": 0.28125,
-            "cache_read": 0.025,
             "cache_write": 0
           }
         },
@@ -3093,46 +3042,6 @@
             "cache_read": 0.025
           }
         },
-        "ernie-5-5-flash-preview:free": {
-          "name": "ERNIE 5.5 Flash Preview",
-          "limit": {
-            "context": 1024000,
-            "output": 921600
-          },
-          "capabilities": {
-            "input": [
-              "text"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": true,
-              "effort": [
-                "low",
-                "medium",
-                "high"
-              ],
-              "toggle": true
-            }
-          }
-        },
-        "flint-v1-0:free": {
-          "name": "Flint 1.0",
-          "capabilities": {
-            "input": [
-              "text"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": false
-            }
-          }
-        },
         "laguna-xs-2-1:free": {
           "name": "Laguna XS 2.1",
           "limit": {
@@ -3356,36 +3265,6 @@
           "cost": {
             "input": 0.1,
             "output": 0.25
-          }
-        },
-        "qwen3-8-27b-uncensored": {
-          "name": "Qwen3.8 27B Uncensored",
-          "limit": {
-            "context": 262144,
-            "output": 32768
-          },
-          "capabilities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ],
-            "tools": true,
-            "reasoning": {
-              "supported": true,
-              "effort": [
-                "low",
-                "medium",
-                "high"
-              ]
-            }
-          },
-          "cost": {
-            "input": 0.5,
-            "output": 1,
-            "cache_read": 0.05
           }
         },
         "qwen3-8-flash": {
