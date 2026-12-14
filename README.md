@@ -155,6 +155,9 @@ opencode-dotfile/
 │   ├── shell.md                  # kustomisasi shell (zsh WSL + PowerShell 7) + cara migrasi
 │   ├── addons.md                 # addon terminal: zoxide, fzf, ripgrep, tldr, atuin, lazygit, jq, zlib
 │   ├── obscura.md                # browser headless Rust untuk MCP: install, wiring, tool, batasan
+│   ├── compass.md                # browser Compass Windows via WSLInterop: 35 tool, wizard, batasan
+│   ├── prism.md                  # download manager Prism Windows via WSLInterop: 13 tool, antrean
+│   ├── bruno.md                  # Bruno MCP (@usebruno/mcp): 17 tool, mode bebas, batasan WSL
 │   ├── omo-slim.md               # preset agent/model oh-my-opencode-slim: peran + cara ganti model
 │   ├── devmode.md                # devmode (work/game): perintah, flag, log, batasan, tune-wsl
 │   ├── update-2026-12-02.md      # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3
@@ -433,6 +436,8 @@ Terdaftar di `config/opencode.json.template.mcp`.
 | **compass** | local (WSL→Windows) | aktif | Browser Compass Windows via WSLInterop (`compass-mcp.exe`, token `{{COMPASS_MCP_BIN}}` di-glob dari `/mnt/c/Users/*`): 35 tool baca/interaksi tab yang terbuka. Compass harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/compass.md](docs/compass.md). |
 | **prism** | local (WSL→Windows) | aktif | Download manager Prism Windows via WSLInterop (`prism-native-host.exe mcp`, token `{{PRISM_MCP_BIN}}`): 13 tool daftar/antrean/statistik download, tambah download (file/video/magnet). Prism harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/prism.md](docs/prism.md). |
 | **bruno** | local | aktif | Bruno MCP (`npx -y @usebruno/mcp`): 17 tool baca/tulis/eksekusi collection API Bruno (alternatif Postman). Mode bebas tanpa `--collection`: path absolut `/mnt/c/...` diterima langsung; auto-discovery desktop Windows tidak terbaca dari WSL. Detail: [docs/bruno.md](docs/bruno.md). |
+| **rust-anything** | local | aktif | Port TypeScript/JavaScript/Python/C/Go/Ruby/Java/dll ke Rust satu unit terverifikasi (`rust-anything mcp`): analyze → bridge → record → port → build → diff → shadow → gate. Butuh CLI `rust-anything` terinstall di PATH. |
+| **context-mode** | local | aktif (live saja) | MCP `ctx_*` untuk kontrol context window. Di template hanya plugin `context-mode`; entri `mcp.context-mode` ditambahkan otomatis oleh OpenCode ke config live (install global `context-mode/server.mjs --agent opencode`), tidak di-render dari template. |
 | **headroom** | local | nonaktif | Dimatikan; path binary via `{{HEADROOM_BIN}}`. |
 
 ### Providers model
@@ -472,9 +477,9 @@ dari env, `service.json`, atau auth store, dan tidak pernah di-print.
 
 | Provider | blok | baseURL | Key | Catatan |
 |----------|------|---------|-----|---------|
-| **kenari** | official models.dev | `https://kenari.id/v1` | `opencode auth login kenari` / `KENARI_API_KEY` | Provider resmi; 83 model di models.dev + 14 ekstra dari endpoint. Default `kenari/deepseek-v4-1-flash`. |
-| **octa-labs** | `providers` | `https://octalabs.id/v1` | `{env:OCTA_LABS_API_KEY}` | Provider custom OpenAI-compatible; 62 model chat dari endpoint (1 `:free` di-disable karena 404 di key ini). |
-| **openagentic** | `provider` | `openagentic.id/api/v1` | `{env:OPENAGENTIC_API_KEY}` | ±30 model Claude/GPT/Gemini/GLM/Qwen/Kimi/MiniMax/dll |
+| **kenari** | official models.dev | `https://kenari.id/v1` | `opencode auth login kenari` / `KENARI_API_KEY` | Provider resmi; katalog models.dev + 13 ekstra dari endpoint (`providers.kenari`). Default `kenari/deepseek-v4-1-flash`. |
+| **octa-labs** | `providers` | `https://octalabs.id/v1` | `{env:OCTA_LABS_API_KEY}` | Provider custom OpenAI-compatible; 66 model dari endpoint (`providers.octa-labs`), di-generate `scripts/sync-direct-models.mjs`. |
+| **openagentic** | `provider` | `openagentic.id/api/v1` | `{env:OPENAGENTIC_API_KEY}` | 41 model Claude/GPT/Gemini/GLM/Qwen/Kimi/MiniMax/dll dari endpoint |
 | **commandcode** | `provider` | `api.commandcode.ai/provider/v1` | — | DeepSeek, Kimi, GLM, MiniMax, MiMo, Qwen, Tencent |
 | **srbyte** | `provider` | `router.srbyte.dev/v1` | `{env:SRBYTE_API_KEY}` | Claude, DeepSeek, GLM, Qwen + QD/qmodel+ |
 | **moyra-server-3** | `provider` | `api.moyra.my.id/v1` | `{env:MOYRA_API_KEY}` | GPT 5.6, Grok, Claude Opus |
@@ -538,6 +543,7 @@ Semua di atas **plus** daftar tambahan berikut, yaitu yang tidak ada di
 - **Keamanan**: ci-security-scanning-with-strix, managed-pentesting-with-strix,
   penetration-testing-with-strix, fix-security-vulnerabilities-with-strix
 - **Kualitas output**: full-output-enforcement
+- **Interviewing**: grill-me
 
 #### `claude-skills/`: 11 skill (kompatibel Claude)
 
@@ -568,6 +574,8 @@ jadi harus dipasang ulang di tiap mesin.
 | **web-search** | MCP server `node .../web-search-mcp/dist/index.js` | checkout lokal; set `WEB_SEARCH_MCP_DIR`, lalu `npm install && npm run build` di dalamnya |
 | **headroom** | MCP server (nonaktif secara default) | `~/.local/bin/headroom`; `{{HEADROOM_BIN}}` |
 | **daemon open-design** | MCP server `{{NODE_BIN}} .../apps/daemon/dist/cli.js mcp` | di-clone + di-build oleh setup; systemd user service `open-design-daemon` menjalankan `~/.local/bin/open-design-daemon` di `http://127.0.0.1:34215`. Manual: `systemctl --user start open-design-daemon`. |
+| **rust-anything** | CLI `rust-anything mcp` yang dipakai server MCP; binary per-host di PATH | install Rust CLI `rust-anything` di tiap mesin |
+| **nexusmods / vortex** | MCP NexusMods + bridge Vortex (`http://127.0.0.1:3701/mcp`, `disabled`); hanya di config live lokal (`mcp.servers`), tidak ikut template | checkout `nexusmods-mcp` + Vortex di Windows; `VORTEX_BRIDGE_FILE` per-host |
 | **phpactor (WSL)** | LSP PHP untuk Zed remote di WSL, dijalankan via container lerd (home composer terpisah `~/.lerd-phpactor` + shim `~/.local/share/lerd/bin/phpactor`) | `lerd/phpactor-wsl.md` |
 
 ## Usage dan spend
