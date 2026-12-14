@@ -27,6 +27,30 @@
       ],
       "enabled": true
     },
+    "filmcraft": {
+      "type": "local",
+      "command": [
+        "{{FILMCRAFT_MCP_BIN}}",
+        "mcp"
+      ],
+      "enabled": true
+    },
+    "pdfcraft": {
+      "type": "local",
+      "command": [
+        "{{PDFCRAFT_MCP_BIN}}",
+        "mcp"
+      ],
+      "enabled": true
+    },
+    "soundcraft": {
+      "type": "local",
+      "command": [
+        "{{SOUNDCRAFT_MCP_BIN}}",
+        "mcp"
+      ],
+      "enabled": true
+    },
     "headroom": {
       "enabled": false,
       "type": "local",

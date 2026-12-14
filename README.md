@@ -158,6 +158,7 @@ opencode-dotfile/
 │   ├── compass.md                # browser Compass Windows via WSLInterop: 35 tool, wizard, batasan
 │   ├── prism.md                  # download manager Prism Windows via WSLInterop: 13 tool, antrean
 │   ├── bruno.md                  # Bruno MCP (@usebruno/mcp): 17 tool, mode bebas, batasan WSL
+│   ├── artcraft.md               # FilmCraft/PdfCraft/SoundCraft Windows via WSLInterop: 17+217+17 tool, headless vs bridge
 │   ├── omo-slim.md               # preset agent/model oh-my-opencode-slim: peran + cara ganti model
 │   ├── devmode.md                # devmode (work/game): perintah, flag, log, batasan, tune-wsl
 │   ├── update-2026-12-02.md      # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3
@@ -371,6 +372,32 @@ jalan di WSL. Pin collection tertentu lewat `--collection <path>` di array
 Detail lengkap (17 tool, batasan `{{process.env.*}}`, cara verifikasi):
 [docs/bruno.md](docs/bruno.md).
 
+## ArtCraft (FilmCraft, PdfCraft, SoundCraft)
+
+Tiga app kreatif Windows dari ArtCraft — editor video FilmCraft, editor PDF
+PdfCraft, dan DAW SoundCraft — masing-masing menyertakan helper
+`<app>-cli.exe` dengan subcommand `mcp` yang menyajikan MCP server stdio.
+Dari WSL ketiganya dieksekusi langsung lewat WSLInterop (pola Compass/Prism),
+tanpa bridge; secara default engine-nya headless, jadi app desktop tidak
+perlu terbuka — tool `ui_*`/APP_ONLY butuh mode bridge ke app yang jalan.
+
+```sh
+opencode mcp add filmcraft --global -- "/mnt/c/Program Files/ArtCraft/FilmCraft/filmcraft-cli.exe" mcp
+opencode mcp add pdfcraft --global -- "/mnt/c/Program Files/ArtCraft/PdfCraft/pdfcraft-cli.exe" mcp
+opencode mcp add soundcraft --global -- "/mnt/c/Program Files/ArtCraft/SoundCraft/soundcraft-cli.exe" mcp
+```
+
+Di repo ini wiring-nya lewat token `{{FILMCRAFT_MCP_BIN}}`,
+`{{PDFCRAFT_MCP_BIN}}`, `{{SOUNDCRAFT_MCP_BIN}}`: renderer memeriksa
+`C:\Program Files\ArtCraft\<App>\` lalu meng-glob
+`/mnt/c/Users/*/AppData/Local/Programs/ArtCraft/<App>/...` (username tidak
+di-hardcode), dan server yang exe-nya tidak ditemukan di-render nonaktif.
+PdfCraft butuh path gaya Windows (`C:\...`) untuk membuka file — path
+`/mnt/c/...` ditolak exe-nya.
+
+Detail lengkap (17 + 217 + 17 tool, mode headless vs bridge, cara verifikasi):
+[docs/artcraft.md](docs/artcraft.md).
+
 ## oh-my-opencode-slim
 
 Preset `config/oh-my-opencode-slim.json` mengatur **role agent ke model**; preset
@@ -436,6 +463,9 @@ Terdaftar di `config/opencode.json.template.mcp`.
 | **compass** | local (WSL→Windows) | aktif | Browser Compass Windows via WSLInterop (`compass-mcp.exe`, token `{{COMPASS_MCP_BIN}}` di-glob dari `/mnt/c/Users/*`): 35 tool baca/interaksi tab yang terbuka. Compass harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/compass.md](docs/compass.md). |
 | **prism** | local (WSL→Windows) | aktif | Download manager Prism Windows via WSLInterop (`prism-native-host.exe mcp`, token `{{PRISM_MCP_BIN}}`): 13 tool daftar/antrean/statistik download, tambah download (file/video/magnet). Prism harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/prism.md](docs/prism.md). |
 | **bruno** | local | aktif | Bruno MCP (`npx -y @usebruno/mcp`): 17 tool baca/tulis/eksekusi collection API Bruno (alternatif Postman). Mode bebas tanpa `--collection`: path absolut `/mnt/c/...` diterima langsung; auto-discovery desktop Windows tidak terbaca dari WSL. Detail: [docs/bruno.md](docs/bruno.md). |
+| **filmcraft** | local (WSL→Windows) | aktif | Editor video FilmCraft Windows via WSLInterop (`filmcraft-cli.exe mcp`, token `{{FILMCRAFT_MCP_BIN}}`): 17 tool engine command (undoable), inspect proyek/sequence, import media, render frame/preview. Headless secara default; `ui_*` butuh mode bridge. Nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/artcraft.md](docs/artcraft.md). |
+| **pdfcraft** | local (WSL→Windows) | aktif | Editor PDF PdfCraft Windows via WSLInterop (`pdfcraft-cli.exe mcp`, token `{{PDFCRAFT_MCP_BIN}}`): 217 tool buka/inspect/edit PDF (undoable, tersimpan hanya lewat `doc_save`). Path file harus gaya Windows (`C:\...`). Nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/artcraft.md](docs/artcraft.md). |
+| **soundcraft** | local (WSL→Windows) | aktif | DAW SoundCraft Windows via WSLInterop (`soundcraft-cli.exe mcp`, token `{{SOUNDCRAFT_MCP_BIN}}`): 17 tool `execute`/`batch` engine command, inspect sesi, import audio, bounce mix. Headless secara default; tool APP_ONLY butuh app dengan control channel. Nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/artcraft.md](docs/artcraft.md). |
 | **rust-anything** | local | aktif | Port TypeScript/JavaScript/Python/C/Go/Ruby/Java/dll ke Rust satu unit terverifikasi (`rust-anything mcp`): analyze → bridge → record → port → build → diff → shadow → gate. Butuh CLI `rust-anything` terinstall di PATH. |
 | **context-mode** | local | aktif (live saja) | MCP `ctx_*` untuk kontrol context window. Di template hanya plugin `context-mode`; entri `mcp.context-mode` ditambahkan otomatis oleh OpenCode ke config live (install global `context-mode/server.mjs --agent opencode`), tidak di-render dari template. |
 | **headroom** | local | nonaktif | Dimatikan; path binary via `{{HEADROOM_BIN}}`. |

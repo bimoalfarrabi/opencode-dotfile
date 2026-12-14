@@ -181,6 +181,31 @@ function resolvePrismBin() {
 }
 const PRISM_MCP_BIN = resolvePrismBin();
 
+// artcraft MCPs: FilmCraft (video editor), PdfCraft (PDF editor) and
+// SoundCraft (DAW) ship a `<app>-cli.exe` helper with an `mcp` subcommand
+// that serves MCP over stdio (headless engine by default; the `ui_*` tools
+// need the desktop app in bridge/control mode instead). Install location
+// depends on the installer: all-users under C:\Program Files\ArtCraft\<App>\,
+// per-user under %LOCALAPPDATA%\Programs\ArtCraft\<App>\. From WSL both are
+// reachable through the Windows mount and executed via WSLInterop — same
+// pattern as Compass/Prism, no hardcoded username. Empty renders the server
+// disabled. Overrides via env, one per app. See docs/artcraft.md.
+function resolveCraftCliBin(appDir, exeName) {
+  if (process.platform !== "linux") return "";
+  const candidates = [join("/mnt/c/Program Files/ArtCraft", appDir, exeName)];
+  try {
+    for (const name of readdirSync("/mnt/c/Users")) {
+      candidates.push(join("/mnt/c/Users", name, "AppData", "Local", "Programs", "ArtCraft", appDir, exeName));
+    }
+  } catch {
+    // /mnt/c not mounted (non-WSL Linux) — ArtCraft apps are Windows apps
+  }
+  return candidates.find((c) => existsSync(c)) || "";
+}
+const FILMCRAFT_MCP_BIN = process.env.FILMCRAFT_MCP_BIN || resolveCraftCliBin("FilmCraft", "filmcraft-cli.exe");
+const PDFCRAFT_MCP_BIN = process.env.PDFCRAFT_MCP_BIN || resolveCraftCliBin("PdfCraft", "pdfcraft-cli.exe");
+const SOUNDCRAFT_MCP_BIN = process.env.SOUNDCRAFT_MCP_BIN || resolveCraftCliBin("SoundCraft", "soundcraft-cli.exe");
+
 // ---- Which config dir? ----------------------------------------------------
 // Windows: %USERPROFILE%\.config\opencode  (same logical location as Linux ~/.config/opencode)
 const CONFIG_DIR = process.env.OPENCODE_CONFIG_DIR
@@ -205,16 +230,28 @@ const rendered0 = template
   .replaceAll("{{REA_JAVA_HOME}}", escapeJsonPath(REA_JAVA_HOME))
   .replaceAll("{{WEB_SEARCH_MCP_DIR}}", escapeJsonPath(WEB_SEARCH_MCP_DIR))
   .replaceAll("{{COMPASS_MCP_BIN}}", escapeJsonPath(COMPASS_MCP_BIN))
-  .replaceAll("{{PRISM_MCP_BIN}}", escapeJsonPath(PRISM_MCP_BIN));
+  .replaceAll("{{PRISM_MCP_BIN}}", escapeJsonPath(PRISM_MCP_BIN))
+  .replaceAll("{{FILMCRAFT_MCP_BIN}}", escapeJsonPath(FILMCRAFT_MCP_BIN))
+  .replaceAll("{{PDFCRAFT_MCP_BIN}}", escapeJsonPath(PDFCRAFT_MCP_BIN))
+  .replaceAll("{{SOUNDCRAFT_MCP_BIN}}", escapeJsonPath(SOUNDCRAFT_MCP_BIN));
 // No Windows app resolved (not WSL, or the app is not installed): render the
 // server disabled rather than with an empty command that fails to spawn.
 // Scoped to each block — the first "enabled": true after it is its own.
 const rendered1 = COMPASS_MCP_BIN
   ? rendered0
   : rendered0.replace(/("compass": \{[\s\S]*?"enabled":) true/, "$1 false");
-const rendered = PRISM_MCP_BIN
+const rendered2 = PRISM_MCP_BIN
   ? rendered1
   : rendered1.replace(/("prism": \{[\s\S]*?"enabled":) true/, "$1 false");
+const rendered3 = FILMCRAFT_MCP_BIN
+  ? rendered2
+  : rendered2.replace(/("filmcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
+const rendered4 = PDFCRAFT_MCP_BIN
+  ? rendered3
+  : rendered3.replace(/("pdfcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
+const rendered = SOUNDCRAFT_MCP_BIN
+  ? rendered4
+  : rendered4.replace(/("soundcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
 
 // Validate final JSON is well-formed (template is JSON with {{}} tokens only)
 JSON.parse(rendered);
@@ -235,6 +272,9 @@ console.log(`  REA_JAVA_HOME   = ${REA_JAVA_HOME || "(unset)"}`);
 console.log(`  WEB_SEARCH_DIR  = ${WEB_SEARCH_MCP_DIR}`);
 console.log(`  COMPASS_MCP_BIN = ${COMPASS_MCP_BIN || "(unset — compass MCP disabled)"}`);
 console.log(`  PRISM_MCP_BIN   = ${PRISM_MCP_BIN || "(unset — prism MCP disabled)"}`);
+console.log(`  FILMCRAFT_BIN   = ${FILMCRAFT_MCP_BIN || "(unset — filmcraft MCP disabled)"}`);
+console.log(`  PDFCRAFT_BIN    = ${PDFCRAFT_MCP_BIN || "(unset — pdfcraft MCP disabled)"}`);
+console.log(`  SOUNDCRAFT_BIN  = ${SOUNDCRAFT_MCP_BIN || "(unset — soundcraft MCP disabled)"}`);
 console.log(`  OPENCODE_CONFIG = ${out}`);
 if (!existsSync(OPEN_DESIGN_DIR)) {
   console.warn(`WARN: OPEN_DESIGN_DIR does not exist: ${OPEN_DESIGN_DIR}`);
@@ -250,6 +290,15 @@ if (COMPASS_MCP_BIN && !existsSync(COMPASS_MCP_BIN)) {
 }
 if (PRISM_MCP_BIN && !existsSync(PRISM_MCP_BIN)) {
   console.warn(`WARN: prism MCP binary not found: ${PRISM_MCP_BIN} — install Prism on Windows (see docs/prism.md)`);
+}
+if (FILMCRAFT_MCP_BIN && !existsSync(FILMCRAFT_MCP_BIN)) {
+  console.warn(`WARN: filmcraft MCP binary not found: ${FILMCRAFT_MCP_BIN} — install FilmCraft on Windows (see docs/artcraft.md)`);
+}
+if (PDFCRAFT_MCP_BIN && !existsSync(PDFCRAFT_MCP_BIN)) {
+  console.warn(`WARN: pdfcraft MCP binary not found: ${PDFCRAFT_MCP_BIN} — install PdfCraft on Windows (see docs/artcraft.md)`);
+}
+if (SOUNDCRAFT_MCP_BIN && !existsSync(SOUNDCRAFT_MCP_BIN)) {
+  console.warn(`WARN: soundcraft MCP binary not found: ${SOUNDCRAFT_MCP_BIN} — install SoundCraft on Windows (see docs/artcraft.md)`);
 }
 if (REA_GHIDRA_DIR && !existsSync(REA_GHIDRA_DIR)) {
   console.warn(`WARN: REA_GHIDRA_DIR does not exist: ${REA_GHIDRA_DIR}`);
