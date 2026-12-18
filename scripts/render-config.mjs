@@ -18,8 +18,6 @@
  *   {{WEB_SEARCH_MCP_DIR}} -> web-search MCP checkout (dist/index.js)
  *   {{COMPASS_MCP_BIN}}  -> compass-mcp.exe (Compass browser MCP; WSL only — the
  *                           Windows-mounted path, resolved via /mnt/c)
- *   {{PRISM_MCP_BIN}}    -> prism-native-host.exe (Prism download manager MCP;
- *                           WSL only — same /mnt/c resolution)
  *
  * {env:VAR} placeholders are passed through unchanged — OpenCode resolves them
  * from the environment at runtime, which the setup scripts populate from
@@ -129,6 +127,28 @@ const REA_JAVA_HOME = process.env.REA_JAVA_HOME
   || detectVersionedDir([join(HOME, ".jdks"), join(HOME, ".sdkman", "candidates", "java")], "temurin-")
   || detectVersionedDir([join(HOME, ".sdkman", "candidates", "java")], "");
 
+// Extra bins for MCPs that were bare names and failed ChildProcess.spawn in systemd (PATH minimal)
+function resolveBin(name) {
+  const candidates = [
+    join(HOME, ".local", "share", "lerd", "bin", name),
+    join(HOME, ".local", "bin", name),
+    join(HOME, ".bun", "bin", name),
+    join(HOME, ".cargo", "bin", name),
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  // fall back to bare name (let OS PATH decide)
+  return name;
+}
+const CODEGRAPH_BIN = process.env.CODEGRAPH_BIN || resolveBin("codegraph");
+const LERD_BIN = process.env.LERD_BIN || resolveBin("lerd");
+const RUST_ANYTHING_BIN = process.env.RUST_ANYTHING_BIN || resolveBin("rust-anything");
+const BRUNO_MCP_BIN = process.env.BRUNO_MCP_BIN || join(HOME, ".bun", "bin", "bunx");
+// Bruno MCP via bunx (more reliable than npx in systemd minimal PATH, avoids mise shim NotFound)
+// Fallback to npx -y @usebruno/mcp if bunx not available is handled via template using NODE_BIN
+// We'll render bruno as bunx
+
 // web-search MCP: a local checkout. Default to <repo>/mcp-servers/web-search-mcp,
 // falling back to ~/mcp-servers/web-search-mcp when the repo copy is absent (a
 // machine that keeps the checkout outside the repo). Override via env.
@@ -159,27 +179,6 @@ function resolveCompassBin() {
   return "";
 }
 const COMPASS_MCP_BIN = resolveCompassBin();
-// prism MCP: the Prism download manager (Windows) ships prism-native-host.exe
-// in %LOCALAPPDATA%\Prism. Called with the `mcp` argument it serves MCP over
-// stdio to the running Prism app (download queues, files, stats). Same WSL
-// pattern as Compass: glob /mnt/c/Users/*/AppData/Local/Prism/..., no
-// hardcoded username; empty renders the server disabled (see below).
-// Override via env. See docs/prism.md.
-function resolvePrismBin() {
-  if (process.env.PRISM_MCP_BIN) return process.env.PRISM_MCP_BIN;
-  if (process.platform !== "linux") return "";
-  const usersRoot = "/mnt/c/Users";
-  try {
-    for (const name of readdirSync(usersRoot)) {
-      const candidate = join(usersRoot, name, "AppData", "Local", "Prism", "prism-native-host.exe");
-      if (existsSync(candidate)) return candidate;
-    }
-  } catch {
-    // /mnt/c not mounted (non-WSL Linux) — Prism is a Windows app
-  }
-  return "";
-}
-const PRISM_MCP_BIN = resolvePrismBin();
 
 // artcraft MCPs: FilmCraft (video editor), PdfCraft (PDF editor) and
 // SoundCraft (DAW) ship a `<app>-cli.exe` helper with an `mcp` subcommand
@@ -188,7 +187,7 @@ const PRISM_MCP_BIN = resolvePrismBin();
 // depends on the installer: all-users under C:\Program Files\ArtCraft\<App>\,
 // per-user under %LOCALAPPDATA%\Programs\ArtCraft\<App>\. From WSL both are
 // reachable through the Windows mount and executed via WSLInterop — same
-// pattern as Compass/Prism, no hardcoded username. Empty renders the server
+// pattern as Compass, no hardcoded username. Empty renders the server
 // disabled. Overrides via env, one per app. See docs/artcraft.md.
 function resolveCraftCliBin(appDir, exeName) {
   if (process.platform !== "linux") return "";
@@ -230,22 +229,22 @@ const rendered0 = template
   .replaceAll("{{REA_JAVA_HOME}}", escapeJsonPath(REA_JAVA_HOME))
   .replaceAll("{{WEB_SEARCH_MCP_DIR}}", escapeJsonPath(WEB_SEARCH_MCP_DIR))
   .replaceAll("{{COMPASS_MCP_BIN}}", escapeJsonPath(COMPASS_MCP_BIN))
-  .replaceAll("{{PRISM_MCP_BIN}}", escapeJsonPath(PRISM_MCP_BIN))
   .replaceAll("{{FILMCRAFT_MCP_BIN}}", escapeJsonPath(FILMCRAFT_MCP_BIN))
   .replaceAll("{{PDFCRAFT_MCP_BIN}}", escapeJsonPath(PDFCRAFT_MCP_BIN))
-  .replaceAll("{{SOUNDCRAFT_MCP_BIN}}", escapeJsonPath(SOUNDCRAFT_MCP_BIN));
+  .replaceAll("{{SOUNDCRAFT_MCP_BIN}}", escapeJsonPath(SOUNDCRAFT_MCP_BIN))
+  .replaceAll("{{CODEGRAPH_BIN}}", escapeJsonPath(CODEGRAPH_BIN))
+  .replaceAll("{{LERD_BIN}}", escapeJsonPath(LERD_BIN))
+  .replaceAll("{{RUST_ANYTHING_BIN}}", escapeJsonPath(RUST_ANYTHING_BIN))
+  .replaceAll("{{BRUNO_MCP_BIN}}", escapeJsonPath(BRUNO_MCP_BIN));
 // No Windows app resolved (not WSL, or the app is not installed): render the
 // server disabled rather than with an empty command that fails to spawn.
 // Scoped to each block — the first "enabled": true after it is its own.
 const rendered1 = COMPASS_MCP_BIN
   ? rendered0
   : rendered0.replace(/("compass": \{[\s\S]*?"enabled":) true/, "$1 false");
-const rendered2 = PRISM_MCP_BIN
-  ? rendered1
-  : rendered1.replace(/("prism": \{[\s\S]*?"enabled":) true/, "$1 false");
 const rendered3 = FILMCRAFT_MCP_BIN
-  ? rendered2
-  : rendered2.replace(/("filmcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
+  ? rendered1
+  : rendered1.replace(/("filmcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
 const rendered4 = PDFCRAFT_MCP_BIN
   ? rendered3
   : rendered3.replace(/("pdfcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
@@ -271,7 +270,6 @@ console.log(`  REA_GHIDRA_DIR  = ${REA_GHIDRA_DIR || "(unset — rea Ghidra tool
 console.log(`  REA_JAVA_HOME   = ${REA_JAVA_HOME || "(unset)"}`);
 console.log(`  WEB_SEARCH_DIR  = ${WEB_SEARCH_MCP_DIR}`);
 console.log(`  COMPASS_MCP_BIN = ${COMPASS_MCP_BIN || "(unset — compass MCP disabled)"}`);
-console.log(`  PRISM_MCP_BIN   = ${PRISM_MCP_BIN || "(unset — prism MCP disabled)"}`);
 console.log(`  FILMCRAFT_BIN   = ${FILMCRAFT_MCP_BIN || "(unset — filmcraft MCP disabled)"}`);
 console.log(`  PDFCRAFT_BIN    = ${PDFCRAFT_MCP_BIN || "(unset — pdfcraft MCP disabled)"}`);
 console.log(`  SOUNDCRAFT_BIN  = ${SOUNDCRAFT_MCP_BIN || "(unset — soundcraft MCP disabled)"}`);
@@ -287,9 +285,6 @@ if (!existsSync(join(WEB_SEARCH_MCP_DIR, "dist", "index.js"))) {
 }
 if (COMPASS_MCP_BIN && !existsSync(COMPASS_MCP_BIN)) {
   console.warn(`WARN: compass MCP binary not found: ${COMPASS_MCP_BIN} — install Compass on Windows (see docs/compass.md)`);
-}
-if (PRISM_MCP_BIN && !existsSync(PRISM_MCP_BIN)) {
-  console.warn(`WARN: prism MCP binary not found: ${PRISM_MCP_BIN} — install Prism on Windows (see docs/prism.md)`);
 }
 if (FILMCRAFT_MCP_BIN && !existsSync(FILMCRAFT_MCP_BIN)) {
   console.warn(`WARN: filmcraft MCP binary not found: ${FILMCRAFT_MCP_BIN} — install FilmCraft on Windows (see docs/artcraft.md)`);
