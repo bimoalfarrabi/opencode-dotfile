@@ -81,7 +81,8 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $StateDir  = Join-Path $env:LOCALAPPDATA 'devmode'
 $StatePath = Join-Path $StateDir 'state.json'
 $LogPath   = Join-Path $StateDir 'devmode.log'
-$TrayDir   = Join-Path $env:LOCALAPPDATA 'Lerd\desktop'
+$TrayDir   = Join-Path $env:LOCALAPPDATA 'Lerd\bin'  # new layout; legacy desktop fallback handled later
+  $TrayDirLegacy = Join-Path $env:LOCALAPPDATA 'Lerd\desktop'
 $TrayExe   = Join-Path $TrayDir 'lerd-desktop.exe'
 
 $SchemeHighPerf = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
@@ -305,9 +306,15 @@ function Resolve-Distro {
 }
 
 function Get-TrayProcess {
-  # The process name is specific enough; path inspection fails across integrity
-  # levels and adds nothing here.
-  return @(Get-Process -Name 'lerd-desktop' -ErrorAction SilentlyContinue)
+  # Lerd tray process name changed: old versions lerd-desktop.exe, new versions lerd.exe (lerd.exe tray on)
+  $procs = @()
+  $procs += @(Get-Process -Name 'lerd-desktop' -ErrorAction SilentlyContinue)
+  $procs += @(Get-Process -Name 'lerd' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -notlike '* - WSL*' -and $_.Path -like '*Lerd*' -or $_.Path -like '*lerd*' })
+  # Fallback: any lerd process in Lerd AppData path (tray)
+  if ($procs.Count -eq 0) {
+    $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like '*lerd*' -and $_.Path -like '*AppData*Local*Lerd*' })
+  }
+  return @($procs | Sort-Object Id -Unique)
 }
 
 # --- power plan --------------------------------------------------------------
@@ -1135,35 +1142,62 @@ function Invoke-WorkMode {
     }
   }
 
-  # 5. Tray. HKCU Run also starts it at login; skip when already alive.
-  # Try multiple possible locations for lerd-desktop.exe (version/file layout changes)
-  $TrayCandidates = @(
-    $TrayExe,
-    (Join-Path $env:LOCALAPPDATA 'Lerd\lerd-desktop.exe'),
-    (Join-Path $env:LOCALAPPDATA 'Programs\Lerd\lerd-desktop.exe'),
-    (Join-Path $env:ProgramFiles 'Lerd\desktop\lerd-desktop.exe'),
-    (Join-Path ${env:ProgramFiles(x86)} 'Lerd\desktop\lerd-desktop.exe')
-  ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+  # 5. Tray — Lerd v2+ uses `lerd.exe tray on/off`, not lerd-desktop.exe standalone.
+  # HKCU Run also starts it at login; skip when already alive.
+  # lerd-desktop.exe is obsolete in newer Lerd versions (now subcommand of lerd.exe).
+  $LerdBin = Join-Path $env:LOCALAPPDATA 'Lerd\bin\lerd.exe'
+  $TrayExeLegacy = $TrayExe  # old path Lerd\desktop\lerd-desktop.exe, kept for fallback
 
+  # Check if tray already running (process name lerd or lerd-desktop)
   if ((Get-TrayProcess).Count -gt 0) {
     Write-Log 'tray Lerd sudah jalan'
   }
-  elseif (-not $TrayCandidates) {
-    Write-Log "tray tidak ditemukan di $TrayExe (lewati, cek instalasi Lerd Desktop)" 'warn'
-    Write-Log "  cek: $env:LOCALAPPDATA\Lerd\desktop\lerd-desktop.exe atau Lerd\lerd-desktop.exe" 'warn'
-  }
-  else {
-    if ($TrayCandidates -ne $TrayExe) {
-      Write-Log "tray ditemukan di $TrayCandidates (bukan $TrayExe)" 'ok'
-      $TrayExe = $TrayCandidates
-    }
-    Write-Log 'menjalankan tray Lerd'
+  elseif (Test-Path $LerdBin) {
+    Write-Log 'menjalankan tray Lerd via lerd.exe tray on'
     try {
-      Start-Process -FilePath $TrayExe -ArgumentList '--hidden'
-      Write-Log 'tray Lerd jalan' 'ok'
+      $rTray = Invoke-WithTimeout $LerdBin @('tray', 'on') 15
+      if ($rTray.ExitCode -eq 0) {
+        Write-Log 'tray Lerd jalan (lerd.exe tray on)' 'ok'
+      } else {
+        Write-Log "lerd tray on exit $($rTray.ExitCode): $($rTray.Err + $rTray.Out)" 'warn'
+      }
+    }
+    catch {
+      Write-Log "tray gagal via lerd.exe tray on: $($_.Exception.Message)" 'warn'
+    }
+  }
+  elseif (Test-Path $TrayExeLegacy) {
+    # Fallback for old Lerd versions with lerd-desktop.exe
+    Write-Log "tray legacy ditemukan di $TrayExeLegacy, menjalankan --hidden"
+    try {
+      Start-Process -FilePath $TrayExeLegacy -ArgumentList '--hidden'
+      Write-Log 'tray Lerd jalan (legacy)' 'ok'
     }
     catch {
       Write-Log "tray gagal dijalankan: $($_.Exception.Message)" 'warn'
+    }
+  }
+  else {
+    # Last attempt: search common locations
+    $TrayCandidates = @(
+      $TrayExeLegacy,
+      (Join-Path $env:LOCALAPPDATA 'Lerd\lerd-desktop.exe'),
+      (Join-Path $env:LOCALAPPDATA 'Programs\Lerd\lerd-desktop.exe'),
+      (Join-Path $env:ProgramFiles 'Lerd\desktop\lerd-desktop.exe')
+    ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
+    if (-not $TrayCandidates) {
+      Write-Log "tray Lerd tidak ditemukan (lerd.exe bin ada, tapi tray on gagal, dan legacy lerd-desktop.exe tidak ada) — lewati" 'warn'
+      Write-Log "  cek: $env:LOCALAPPDATA\Lerd\bin\lerd.exe tray on manual" 'warn'
+    } else {
+      Write-Log "tray ditemukan di $TrayCandidates, menjalankan --hidden"
+      try {
+        Start-Process -FilePath $TrayCandidates -ArgumentList '--hidden'
+        Write-Log 'tray Lerd jalan' 'ok'
+      }
+      catch {
+        Write-Log "tray gagal dijalankan: $($_.Exception.Message)" 'warn'
+      }
     }
   }
 
