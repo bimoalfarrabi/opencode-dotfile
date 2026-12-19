@@ -55,7 +55,23 @@ prereqs() {
   ensure_cmd codegraph || { warn "  install codegraph: see https://codegraph.dev (MCP server)"; ok=0; }
   ensure_cmd git       || { warn "  install git"; ok=0; }
   ensure_cmd curl      || { warn "  install curl (obscura release download)"; ok=0; }
+  ensure_cmd zsh       || { warn "  install zsh:     sudo apt install zsh (atau jalankan ./shell/setup-zsh.sh setelah install)"; ok=0; }
   [ "$ok" -eq 1 ] && log "All prerequisites present." || warn "Install missing items above, then re-run."
+}
+
+try_install_zsh() {
+  if command -v zsh >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v apt-get >/dev/null 2>&1; then
+    log "zsh tidak ada — mencoba sudo apt-get install zsh..."
+    if sudo -n apt-get install -y zsh >/dev/null 2>&1; then
+      log "zsh installed via apt"
+      return 0
+    fi
+    warn "sudo apt tanpa TTY gagal — install manual: sudo apt install zsh"
+  fi
+  return 1
 }
 
 # --- link skills + config into discovery dirs -------------------------------
@@ -122,9 +138,12 @@ link_assets() {
 # --- render opencode.json ---------------------------------------------------
 render() {
   log "Rendering opencode.json..."
+  # pakai node dari mise, bukan node.exe Windows
+  PATH="$(echo "$PATH" | tr ':' '\n' | grep -v '^/mnt/c' | tr '\n' ':' ):$PATH" \
   OPENCODE_CONFIG_DIR="$CONFIG_DIR" node "$REPO/scripts/render-config.mjs"
   log "Rendered: $CONFIG_DIR/opencode.json"
 }
+
 
 # --- secrets -----------------------------------------------------------------
 secrets() {
@@ -491,16 +510,74 @@ zlib_install() {
   log "zlib installed: $HOME/.local/bin/zlib (butuh akun Z-Library untuk login)"
 }
 
+# --- fzf (fuzzy finder) ------------------------------------------------------
+# Binary prebuilt + zsh integration via setup-zsh.sh (fzf-tab).
+# Dipasang di sini supaya parity dengan Windows (Invoke-Fzf) dan docs/addons.md.
+FZF_VERSION="${FZF_VERSION:-0.65.2}"
+fzf_install() {
+  if [ -x "$HOME/.fzf/bin/fzf" ] || command -v fzf >/dev/null 2>&1 || [ -x "$HOME/.local/bin/fzf" ]; then
+    log "fzf already installed: $("$HOME/.fzf/bin/fzf" --version 2>/dev/null || fzf --version 2>/dev/null || echo '?')"
+    return 0
+  fi
+  local tmp="$HOME/.fzf"
+  if [ ! -d "$tmp" ]; then
+    log "Cloning junegunn/fzf..."
+    git clone --depth 1 https://github.com/junegunn/fzf.git "$tmp" 2>/dev/null || {
+      warn "fzf: git clone failed"
+      return 0
+    }
+  fi
+  log "Installing fzf binary (prebuilt)..."
+  if ! "$tmp/install" --bin >/dev/null 2>&1; then
+    warn "fzf: ~/.fzf/install --bin gagal — install manual (sudo apt install fzf)"
+  else
+    log "fzf installed: $tmp/bin/fzf (source ~/.fzf/shell/*.zsh di .zshrc)"
+  fi
+}
+
 # --- user bin wrappers ------------------------------------------------------
 # rea-mcp: runs rea 7 on the lerd-managed Node 24 (needs Node >= 24.22.1).
 # open-design-daemon: launcher used by the systemd user unit below.
+# lerd-browser: WSL http/https handler for Lerd GUI "Open web project" -> Windows browser.
 install_bins() {
   mkdir -p "$HOME/.local/bin"
-  for bin in rea-mcp open-design-daemon; do
+  for bin in rea-mcp open-design-daemon lerd-browser; do
     [ -f "$REPO/shell/bin/$bin" ] || continue
     install -m 0755 "$REPO/shell/bin/$bin" "$HOME/.local/bin/$bin"
     log "  ~/.local/bin/$bin"
   done
+
+  # WSL http/https handler for Lerd GUI "Open web project" -> Windows browser
+  # (mirip setup-zsh.sh bagian 4, tapi dipasang juga oleh setup-linux.sh biar parity)
+  if [ -f "$REPO/shell/applications/lerd-browser.desktop" ]; then
+    mkdir -p "$HOME/.local/share/applications" "$HOME/.config"
+    sed "s|__HOME__|$HOME|g" "$REPO/shell/applications/lerd-browser.desktop" > "$HOME/.local/share/applications/lerd-browser.desktop"
+    if [ -f "$REPO/shell/mimeapps.list" ] && [ ! -e "$HOME/.config/mimeapps.list" ]; then
+      cp "$REPO/shell/mimeapps.list" "$HOME/.config/mimeapps.list"
+      log "  ~/.config/mimeapps.list"
+    fi
+    log "  ~/.local/share/applications/lerd-browser.desktop"
+  fi
+  if [ -f "$REPO/shell/environment.d/99-lerd-browser.conf" ]; then
+    mkdir -p "$HOME/.config/environment.d"
+    if [ ! -e "$HOME/.config/environment.d/99-lerd-browser.conf" ]; then
+      cp "$REPO/shell/environment.d/99-lerd-browser.conf" "$HOME/.config/environment.d/99-lerd-browser.conf"
+      log "  ~/.config/environment.d/99-lerd-browser.conf"
+    fi
+  fi
+
+  # devmode wrapper: Windows-only, skip di Linux
+  if [ -f "$REPO/shell/bin/devmode.cmd" ]; then
+    log "  devmode: Windows-only (shell/bin/devmode.cmd tersedia, skip di Linux)"
+  fi
+}
+
+# Compat: subdirectory shell setup dipisah (shell/setup-zsh.sh) berisi
+# .zshrc + fzf + fzf-tab + plugin zsh-users + handler browser. setup-linux.sh
+# tidak menjalankannya otomatis — user perlu ./shell/setup-zsh.sh bila pakai zsh.
+# Fungsi ini hanya memastikan bin wrapper + desktop entry tetap terpasang.
+install_shell_extras() {
+  install_bins
 }
 
 # --- open-design clone + daemon --------------------------------------------
@@ -509,9 +586,32 @@ open_design() {
     log "Cloning open-design (shallow)..."
     git clone --depth 1 https://github.com/nexu-io/open-design.git "$REPO/open-design"
   fi
+
+  # --- FIX WSL INTEROP ---
+  # buang path windows biar gak kepanggil pnpm.exe / node.exe
+  local CLEAN_PATH
+  CLEAN_PATH="$(echo "$PATH" | tr ':' '\n' | grep -v '^/mnt/c' | tr '\n' ':' )"
+
+  local PNPM_BIN NODE_BIN
+  # pakai mise kalau ada, fallback ke linux bin
+  if command -v mise >/dev/null 2>&1; then
+    PNPM_BIN="mise exec -- pnpm"
+    NODE_BIN="mise exec -- node"
+  else
+    PNPM_BIN="$(PATH="$CLEAN_PATH" command -v pnpm)"
+    NODE_BIN="$(PATH="$CLEAN_PATH" command -v node)"
+  fi
+
+  log "Using NODE: $($NODE_BIN --version) from $(PATH="$CLEAN_PATH" command -v node)"
+  log "Using PNPM: $($PNPM_BIN --version) from $(PATH="$CLEAN_PATH" command -v pnpm)"
+
   if [ ! -f "$REPO/open-design/apps/daemon/dist/cli.js" ]; then
     log "Building open-design daemon..."
-    (cd "$REPO/open-design" && pnpm install && pnpm --filter @open-design/daemon run build)
+    (
+      cd "$REPO/open-design"
+      PATH="$CLEAN_PATH:$PATH" $PNPM_BIN install
+      PATH="$CLEAN_PATH:$PATH" $PNPM_BIN --filter @open-design/daemon run build
+    )
   else
     log "open-design daemon already built."
   fi
@@ -541,9 +641,12 @@ case "$MODE" in
   secrets) secrets;;
   all)
     prereqs || true
+    try_install_zsh || true
     link_assets
+    install_bins
     obscura_install
     zoxide_install
+    fzf_install
     ripgrep_install
     tlrc_install
     atuin_install
@@ -554,6 +657,16 @@ case "$MODE" in
     render
     open_design
     secrets || true
+    # shell WSL (zsh + fzf-tab + zsh-users + browser handler) — jalan bila zsh tersedia
+    if [ -x "$REPO/shell/setup-zsh.sh" ]; then
+      if command -v zsh >/dev/null 2>&1 || [ -f /usr/bin/zsh ] || [ -f /bin/zsh ]; then
+        log "Menjalankan shell/setup-zsh.sh (zsh)..."
+        "$REPO/shell/setup-zsh.sh" || warn "shell/setup-zsh.sh gagal — jalankan manual: ./shell/setup-zsh.sh"
+      else
+        warn "zsh belum terpasang — lewati setup-zsh.sh. Pasang zsh lalu: ./shell/setup-zsh.sh"
+      fi
+    fi
     log "Done. Verify: opencode (then /agents, /mcp to confirm)."
+    log "  zsh: exec zsh  atau  chsh -s \$(which zsh)"
     ;;
 esac
