@@ -226,6 +226,49 @@ obscura_install() {
   esac
 }
 
+# --- codegraph (knowledge graph) ---------------------------------------------
+CODEGRAPH_VERSION="${CODEGRAPH_VERSION:-1.6.7}"
+
+codegraph_install() {
+  if command -v codegraph >/dev/null 2>&1 || [ -x "$HOME/.local/share/lerd/bin/codegraph" ] || [ -x "$HOME/.local/bin/codegraph" ] || [ -x "$HOME/.local/share/codegraph/bin/codegraph" ]; then
+    log "codegraph already installed: $("$HOME/.local/share/lerd/bin/codegraph" --version 2>/dev/null || "$HOME/.local/bin/codegraph" --version 2>/dev/null || codegraph --version 2>/dev/null || echo '?')"
+    return 0
+  fi
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    *) warn "codegraph: unsupported arch $(uname -m) — see https://github.com/colbymchenry/codegraph"; return 0 ;;
+  esac
+
+  local asset="codegraph-linux-${arch}.tar.gz"
+  local url="https://github.com/colbymchenry/codegraph/releases/download/v${CODEGRAPH_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading codegraph v${CODEGRAPH_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "codegraph: download failed ($url)"
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  tar -xzf "$tmp/$asset" -C "$tmp"
+  local src_dir="$tmp/codegraph-linux-${arch}"
+  # tarball contains bin/codegraph + node + lib/
+  local dest="$HOME/.local/share/codegraph"
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  cp -r "$src_dir"/* "$dest"/
+  chmod +x "$dest/bin/codegraph" "$dest/node"
+  mkdir -p "$HOME/.local/share/lerd/bin" "$HOME/.local/bin"
+  ln -sf "$dest/bin/codegraph" "$HOME/.local/share/lerd/bin/codegraph"
+  ln -sf "$dest/bin/codegraph" "$HOME/.local/bin/codegraph"
+  rm -rf "$tmp"
+  log "codegraph installed: $dest/bin/codegraph (symlinked to ~/.local/share/lerd/bin/ and ~/.local/bin/)"
+}
+
 # --- zoxide (smart cd) -------------------------------------------------------
 # Prebuilt musl binary from GitHub releases; no sudo/apt needed. Installed to
 # ~/.local/bin (already on PATH via .zshrc). Pin with ZOXIDE_VERSION if needed.
@@ -645,6 +688,7 @@ case "$MODE" in
     link_assets
     install_bins
     obscura_install
+    codegraph_install
     zoxide_install
     fzf_install
     ripgrep_install
