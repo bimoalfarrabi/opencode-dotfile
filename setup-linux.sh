@@ -679,26 +679,61 @@ open_design() {
 }
 
 # --- rust-anything (CLI per-host) ------------------------------------------
-# Binary not publicly released yet, check lerd/bin or cargo bin. Auto-disable if missing.
-RUST_ANYTHING_VERSION="${RUST_ANYTHING_VERSION:-latest}"
+# Binary from erkamyaman/rust-anything releases (MIT), port TS/JS/Python/etc to Rust via MCP.
+# Checks lerd/bin, cargo bin, or downloads from GitHub releases.
+RUST_ANYTHING_VERSION="${RUST_ANYTHING_VERSION:-6.3.0}"
+
 rust_anything_install() {
-  if command -v rust-anything >/dev/null 2>&1 || [ -x "$HOME/.local/share/lerd/bin/rust-anything" ] || [ -x "$HOME/.cargo/bin/rust-anything" ]; then
-    log "rust-anything already installed: $("${HOME}/.local/share/lerd/bin/rust-anything" --version 2>/dev/null || rust-anything --version 2>/dev/null || echo '?')"
+  if command -v rust-anything >/dev/null 2>&1 || [ -x "$HOME/.local/share/lerd/bin/rust-anything" ] || [ -x "$HOME/.cargo/bin/rust-anything" ] || [ -x "$HOME/.local/bin/rust-anything" ]; then
+    log "rust-anything already installed: $("$HOME/.local/share/lerd/bin/rust-anything" --version 2>/dev/null || "$HOME/.local/bin/rust-anything" --version 2>/dev/null || rust-anything --version 2>/dev/null || echo '?')"
     return 0
   fi
-  # Try cargo install if cargo exists and crate is public
-  if command -v cargo >/dev/null 2>&1; then
-    log "Attempting cargo install rust-anything..."
-    if cargo install rust-anything --locked 2>/dev/null; then
-      log "rust-anything installed via cargo"
-      mkdir -p "$HOME/.local/share/lerd/bin"
-      [ -x "$HOME/.cargo/bin/rust-anything" ] && ln -sf "$HOME/.cargo/bin/rust-anything" "$HOME/.local/share/lerd/bin/rust-anything"
-      return 0
+
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch="x86_64-unknown-linux-gnu" ;;
+    aarch64|arm64) arch="aarch64-unknown-linux-gnu" ;;
+    *) warn "rust-anything: unsupported arch $(uname -m) — see https://github.com/erkamyaman/rust-anything"; return 0 ;;
+  esac
+
+  local asset="rust-anything-v${RUST_ANYTHING_VERSION}-${arch}.tar.gz"
+  local url="https://github.com/erkamyaman/rust-anything/releases/download/v${RUST_ANYTHING_VERSION}/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+
+  log "Downloading rust-anything v${RUST_ANYTHING_VERSION} (${arch})..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    warn "rust-anything: download failed ($url)"
+    # fallback cargo install
+    if command -v cargo >/dev/null 2>&1; then
+      log "  Trying cargo install rust-anything..."
+      if cargo install rust-anything --locked 2>/dev/null; then
+        log "  rust-anything installed via cargo"
+        mkdir -p "$HOME/.local/share/lerd/bin"
+        [ -x "$HOME/.cargo/bin/rust-anything" ] && ln -sf "$HOME/.cargo/bin/rust-anything" "$HOME/.local/share/lerd/bin/rust-anything"
+        rm -rf "$tmp"
+        return 0
+      fi
     fi
+    rm -rf "$tmp"
+    warn "rust-anything not found — install manually: https://github.com/erkamyaman/rust-anything"
+    warn "  MCP will be disabled (enabled=false) until binary exists"
+    return 0
   fi
-  warn "rust-anything not found — binary per-host, install manually: see README | Di luar repo | rust-anything"
-  warn "  MCP will be disabled (enabled=false) until binary exists"
-  return 0
+
+  tar -xzf "$tmp/$asset" -C "$tmp"
+  local bin_path
+  bin_path="$(find "$tmp" -type f -name "rust-anything" | head -1)"
+  if [ -z "$bin_path" ]; then
+    warn "rust-anything: binary not found in archive"
+    rm -rf "$tmp"
+    return 0
+  fi
+  mkdir -p "$HOME/.local/share/lerd/bin" "$HOME/.local/bin"
+  install -m 0755 "$bin_path" "$HOME/.local/share/lerd/bin/rust-anything"
+  ln -sf "$HOME/.local/share/lerd/bin/rust-anything" "$HOME/.local/bin/rust-anything"
+  rm -rf "$tmp"
+  log "rust-anything installed: $HOME/.local/share/lerd/bin/rust-anything ($("$HOME/.local/share/lerd/bin/rust-anything" --version 2>/dev/null || echo '?'))"
 }
 
 # --- web-search MCP (local checkout) ----------------------------------------
