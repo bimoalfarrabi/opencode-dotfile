@@ -120,7 +120,7 @@
         "{{RUST_ANYTHING_BIN}}",
         "mcp"
       ],
-      "enabled": true
+      "enabled": false
     },
     "web-search": {
       "type": "local",

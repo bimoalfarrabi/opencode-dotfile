@@ -314,15 +314,27 @@ function disableIfEmpty(rendered, key) {
   return out;
 }
 let _r = rendered0;
+// Disable when binary/dist missing, enable when present (rust-anything defaults disabled in template)
 if (!COMPASS_MCP_BIN) _r = disableIfEmpty(_r, "compass");
 if (!FILMCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "filmcraft");
 if (!PDFCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "pdfcraft");
 if (!SOUNDCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "soundcraft");
+
 if (!CODEGRAPH_BIN) _r = disableIfEmpty(_r, "codegraph");
+else _r = enableIfExists(_r, "codegraph");
+
 if (!LERD_BIN) _r = disableIfEmpty(_r, "lerd");
+else _r = enableIfExists(_r, "lerd");
+
 if (!RUST_ANYTHING_BIN) _r = disableIfEmpty(_r, "rust-anything");
+else _r = enableIfExists(_r, "rust-anything");
+
 if (!BRUNO_MCP_BIN) _r = disableIfEmpty(_r, "bruno");
+else _r = enableIfExists(_r, "bruno");
+
 if (!existsSync(join(WEB_SEARCH_MCP_DIR, "dist", "index.js"))) _r = disableIfEmpty(_r, "web-search");
+else _r = enableIfExists(_r, "web-search");
+
 let rendered = _r;
 
 // Validate final JSON is well-formed (template is JSON with {{}} tokens only)
