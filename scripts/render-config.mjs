@@ -313,6 +313,9 @@ function disableIfEmpty(rendered, key) {
   }
   return out;
 }
+function enableIfExists(rendered, key) {
+  return rendered.replace(new RegExp(`("${key}": \\{[\\s\\S]*?"enabled":) false`), "$1 true");
+}
 let _r = rendered0;
 // Disable when binary/dist missing, enable when present (rust-anything defaults disabled in template)
 if (!COMPASS_MCP_BIN) _r = disableIfEmpty(_r, "compass");
