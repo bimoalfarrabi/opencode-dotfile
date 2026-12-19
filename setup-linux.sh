@@ -870,6 +870,88 @@ rea_ghidra_install() {
   fi
 }
 
+# --- rune WSL bridge (opencode.service fixed 4096) -----------------------------
+# Installs systemd user service so Rune Desktop Windows can connect to WSL backend at 0.0.0.0:4096
+rune_bridge_install() {
+  if [ ! -f "$REPO/config/rune-wsl-bridge/opencode.service" ]; then
+    warn "rune bridge: config/rune-wsl-bridge/opencode.service not found — skip"
+    return 0
+  fi
+  # Check if inside WSL (has /proc/version with microsoft or /mnt/c exists)
+  if [ ! -f /proc/version ] || ! grep -qi microsoft /proc/version 2>/dev/null; then
+    if [ ! -d /mnt/c ]; then
+      log "Not WSL (no /mnt/c, not microsoft kernel) — skip rune bridge service"
+      return 0
+    fi
+  fi
+
+  if ! command -v systemctl >/dev/null 2>&1; then
+    warn "systemctl not found — skip rune bridge service"
+    return 0
+  fi
+
+  mkdir -p "$HOME/.config/systemd/user"
+  local src="$REPO/config/rune-wsl-bridge/opencode.service"
+  local dst="$HOME/.config/systemd/user/opencode.service"
+
+  # Replace %h/Koding/opencode-dotfile with actual REPO path if needed, also HOME
+  # Service file uses /home/viasco/.local/bin/opencode — make it portable via HOME
+  sed -e "s|%h/Koding/opencode-dotfile|$REPO|g"       -e "s|/home/viasco|$HOME|g"       "$src" > "$dst"
+
+  # Also ensure ExecStart uses $HOME/.opencode/bin/opencode (where opencode binary lives) or fallback to ~/.local/bin
+  if [ ! -x "$HOME/.local/bin/opencode" ] && [ -x "$HOME/.opencode/bin/opencode" ]; then
+    sed -i "s|$HOME/.local/bin/opencode|$HOME/.opencode/bin/opencode|g" "$dst"
+  fi
+
+  log "Installed rune bridge service: $dst"
+
+  if systemctl --user daemon-reload 2>/dev/null; then
+    log "  daemon-reload ok"
+  fi
+
+  if systemctl --user is-enabled opencode.service >/dev/null 2>&1; then
+    log "  opencode.service already enabled"
+  else
+    if systemctl --user enable opencode.service >/dev/null 2>&1; then
+      log "  opencode.service enabled"
+    else
+      warn "  systemctl --user enable opencode.service failed — do manually"
+    fi
+  fi
+
+  # Enable linger so service stays up even without login (WSL)
+  if command -v loginctl >/dev/null 2>&1; then
+    loginctl enable-linger "$USER" 2>/dev/null && log "  linger enabled for $USER" || true
+  fi
+
+  # Start or restart
+  if systemctl --user start opencode.service 2>/dev/null; then
+    log "  opencode.service started (0.0.0.0:4096)"
+  else
+    # fallback: start manually in background if systemd user not running (antamedia container etc)
+    if pgrep -f "opencode serve.*4096" >/dev/null 2>&1; then
+      log "  opencode serve 4096 already running (manual)"
+    else
+      log "  systemd user not running — starting opencode serve 0.0.0.0:4096 manually"
+      nohup "$HOME/.opencode/bin/opencode" serve --hostname 0.0.0.0 --port 4096 >/tmp/opencode-4096.log 2>&1 &
+      sleep 1
+      if ss -tlnp 2>/dev/null | grep -q "0.0.0.0:4096\|:::4096"; then
+        log "  manual serve 0.0.0.0:4096 started"
+      else
+        warn "  manual serve failed — check /tmp/opencode-4096.log"
+      fi
+    fi
+  fi
+
+  # Verify service.json password exists and is readable via \\wsl$ 
+  if [ -f "$HOME/.config/opencode/service.json" ]; then
+    log "  service.json exists: $HOME/.config/opencode/service.json"
+  fi
+  if [ -f "$HOME/.local/state/opencode/service.json" ]; then
+    log "  state service.json: $HOME/.local/state/opencode/service.json ($(cat $HOME/.local/state/opencode/service.json | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('url','?'))" 2>/dev/null || echo '?'))"
+  fi
+}
+
 # --- run ---------------------------------------------------------------------
 case "$MODE" in
   prereqs) prereqs;;
@@ -895,6 +977,7 @@ case "$MODE" in
     rea_ghidra_install
     render
     open_design
+    rune_bridge_install
     secrets || true
     # shell WSL (zsh + fzf-tab + zsh-users + browser handler) — jalan bila zsh tersedia
     if [ -x "$REPO/shell/setup-zsh.sh" ]; then

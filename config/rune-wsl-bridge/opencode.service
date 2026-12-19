@@ -1,22 +1,14 @@
-# systemd user service untuk auto-serve opencode di WSL dari fixed port 4096
-# Install:
-# mkdir -p ~/.config/systemd/user
-# cp opencode.service ~/.config/systemd/user/
-# systemctl --user daemon-reload
-# systemctl --user enable --now opencode.service
-# loginctl enable-linger $USER  (biar jalan walau WSL tanpa login)
-
 [Unit]
 Description=OpenCode Server (for Rune Desktop Windows)
 After=network.target
 
 [Service]
-# fixed port biar Rune Windows selalu tau
-ExecStart=/home/viasco/.local/bin/opencode serve --hostname 0.0.0.0 --port 4096
+# fixed port biar Rune Windows selalu tau (mirrored networkingMode=mirrored di .wslconfig)
+ExecStart=%h/.opencode/bin/opencode serve --hostname 0.0.0.0 --port 4096
 Restart=always
 RestartSec=2
-Environment=OPENCODE_CONFIG_DIR=/home/viasco/.config/opencode
-Environment=HOME=/home/viasco
+Environment=OPENCODE_CONFIG_DIR=%h/.config/opencode
+Environment=HOME=%h
 
 [Install]
 WantedBy=default.target
