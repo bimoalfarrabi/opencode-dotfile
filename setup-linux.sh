@@ -736,6 +736,83 @@ web_search_install() {
   return 0
 }
 
+# --- REA + Ghidra (JDK 21 + Ghidra 12.2) -------------------------------------
+# Installs Temurin JDK 21 via mise + Ghidra 12.2 tarball to ~/tools/ghidra_12.2_PUBLIC
+# Auto-detected by render-config.mjs via REA_GHIDRA_DIR / REA_JAVA_HOME.
+# Without this, REA works without Ghidra (core tools), with it gets decompiler.
+GHIDRA_VERSION="${GHIDRA_VERSION:-12.2}"
+GHIDRA_BUILD="${GHIDRA_BUILD:-20261016}"
+
+rea_ghidra_install() {
+  local java_home="$HOME/.local/share/mise/installs/java/21"
+  local ghidra_dir="$HOME/tools/ghidra_${GHIDRA_VERSION}_PUBLIC"
+
+  # --- JDK 21 ---
+  if [ ! -x "$java_home/bin/java" ]; then
+    if command -v mise >/dev/null 2>&1; then
+      log "Installing JDK 21 via mise (for Ghidra)..."
+      if mise install java@21 >/dev/null 2>&1; then
+        log "  JDK 21 installed: $java_home"
+      else
+        warn "  mise install java@21 failed — install JDK 21 manually"
+      fi
+    else
+      warn "  mise not found — cannot auto-install JDK 21, install manually"
+    fi
+  else
+    log "JDK 21 already installed: $java_home ($("$java_home/bin/java" --version 2>/dev/null | head -1 || echo '?'))"
+  fi
+
+  # --- Ghidra ---
+  if [ -d "$ghidra_dir" ] && [ -f "$ghidra_dir/ghidraRun" ]; then
+    log "Ghidra already installed: $ghidra_dir"
+    return 0
+  fi
+
+  local asset="ghidra_${GHIDRA_VERSION}_PUBLIC_${GHIDRA_BUILD}.zip"
+  local url="https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_${GHIDRA_VERSION}_build/${asset}"
+  local tmp
+  tmp="$(mktemp -d)"
+  mkdir -p "$HOME/tools"
+
+  log "Downloading Ghidra v${GHIDRA_VERSION} (build ${GHIDRA_BUILD}, ~543 MB)..."
+  if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+    # fallback: try without build suffix (some releases use different naming)
+    url="https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_${GHIDRA_VERSION}_build/ghidra_${GHIDRA_VERSION}_PUBLIC.zip"
+    log "  retry fallback URL: $url"
+    if ! curl -fsSL "$url" -o "$tmp/$asset"; then
+      warn "Ghidra: download failed ($url) — REA will work without Ghidra"
+      rm -rf "$tmp"
+      return 0
+    fi
+  fi
+
+  log "Extracting Ghidra to ~/tools/..."
+  if ! unzip -q "$tmp/$asset" -d "$HOME/tools" 2>/dev/null; then
+    warn "Ghidra: unzip failed — install unzip: sudo apt install unzip"
+    rm -rf "$tmp"
+    return 0
+  fi
+  rm -rf "$tmp"
+
+  if [ -d "$ghidra_dir" ]; then
+    log "Ghidra installed: $ghidra_dir"
+    log "  set REA_GHIDRA_DIR=$ghidra_dir and REA_JAVA_HOME=$java_home then re-render"
+    log "  or just re-run setup: render-config auto-detects ~/tools/ghidra_* and mise java"
+    # cleanup zip if we downloaded
+    [ -f "$HOME/tools/ghidra_${GHIDRA_VERSION}_PUBLIC.zip" ] && rm -f "$HOME/tools/ghidra_${GHIDRA_VERSION}_PUBLIC.zip" || true
+  else
+    # try find extracted dir (sometimes name lowercased)
+    local found
+    found="$(find "$HOME/tools" -maxdepth 1 -type d -name "ghidra_${GHIDRA_VERSION}_PUBLIC*" | head -1)"
+    if [ -n "$found" ]; then
+      log "Ghidra installed: $found"
+    else
+      warn "Ghidra: extract succeeded but dir not found in ~/tools/"
+    fi
+  fi
+}
+
 # --- run ---------------------------------------------------------------------
 case "$MODE" in
   prereqs) prereqs;;
@@ -758,6 +835,7 @@ case "$MODE" in
     zlib_install
     rust_anything_install
     web_search_install
+    rea_ghidra_install
     render
     open_design
     secrets || true
