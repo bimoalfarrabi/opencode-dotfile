@@ -105,7 +105,8 @@
     "rea": {
       "type": "local",
       "command": [
-        "{{REA_MCP_BIN}}"
+        "{{REA_MCP_BIN}}",
+        "mcp"
       ],
       "enabled": true,
       "environment": {

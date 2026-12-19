@@ -736,31 +736,31 @@ web_search_install() {
   return 0
 }
 
-# --- REA + Ghidra (JDK 21 + Ghidra 12.2) -------------------------------------
-# Installs Temurin JDK 21 via mise + Ghidra 12.2 tarball to ~/tools/ghidra_12.2_PUBLIC
+# --- REA + Ghidra (JDK 25 + Ghidra 12.2) -------------------------------------
+# Installs Temurin JDK 25 via mise + Ghidra 12.2 tarball to ~/tools/ghidra_12.2_PUBLIC
 # Auto-detected by render-config.mjs via REA_GHIDRA_DIR / REA_JAVA_HOME.
 # Without this, REA works without Ghidra (core tools), with it gets decompiler.
 GHIDRA_VERSION="${GHIDRA_VERSION:-12.2}"
 GHIDRA_BUILD="${GHIDRA_BUILD:-20261016}"
 
 rea_ghidra_install() {
-  local java_home="$HOME/.local/share/mise/installs/java/21"
+  local java_home="$HOME/.local/share/mise/installs/java/25"
   local ghidra_dir="$HOME/tools/ghidra_${GHIDRA_VERSION}_PUBLIC"
 
-  # --- JDK 21 ---
+  # --- JDK 25 ---
   if [ ! -x "$java_home/bin/java" ]; then
     if command -v mise >/dev/null 2>&1; then
-      log "Installing JDK 21 via mise (for Ghidra)..."
-      if mise install java@21 >/dev/null 2>&1; then
-        log "  JDK 21 installed: $java_home"
+      log "Installing JDK 25 via mise (for Ghidra)..."
+      if mise install java@25 >/dev/null 2>&1; then
+        log "  JDK 25 installed: $java_home"
       else
-        warn "  mise install java@21 failed — install JDK 21 manually"
+        warn "  mise install java@25 failed — install JDK 25 manually"
       fi
     else
-      warn "  mise not found — cannot auto-install JDK 21, install manually"
+      warn "  mise not found — cannot auto-install JDK 25, install manually"
     fi
   else
-    log "JDK 21 already installed: $java_home ($("$java_home/bin/java" --version 2>/dev/null | head -1 || echo '?'))"
+    log "JDK 25 already installed: $java_home ($("$java_home/bin/java" --version 2>/dev/null | head -1 || echo '?'))"
   fi
 
   # --- Ghidra ---

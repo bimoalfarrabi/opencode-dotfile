@@ -1,13 +1,25 @@
 #!/bin/sh
-# REA 7 MCP wrapper.
-# rea-agents 7 requires Node >= 24.22.1. Run it on the lerd-managed Node 24 so
-# the npx shebang (`env node`) never inherits an older Node from the caller's
-# PATH (OpenCode may have been started before the Node upgrade).
+# REA 7 MCP wrapper — uses lerd-managed Node 24 + globally installed rea-agents package
+# so that `rea doctor --client opencode` considers the registration owned (resolves to CLI script)
+# Node 24.24 required (rea 7 needs >=24.22.1)
+
+# Prefer mise Node 24
 MISE_NODE="$HOME/.local/share/mise/installs/node/24/bin"
-[ -d "$MISE_NODE" ] || MISE_NODE="$HOME/.local/share/lerd/bin"
-PATH="$MISE_NODE:$PATH"
-export PATH
-if [ "$#" -gt 0 ]; then
-  exec npx -y rea-agents@7.0.0 "$@"
+LERD_NODE_GLOBAL="$HOME/.local/share/lerd/node-global/lib/node_modules/rea-agents/scripts/rea.mjs"
+LERD_BIN="$HOME/.local/share/lerd/bin"
+
+# Build PATH with mise node first
+if [ -d "$MISE_NODE" ]; then
+  PATH="$MISE_NODE:$PATH"
+elif [ -d "$LERD_BIN" ]; then
+  PATH="$LERD_BIN:$PATH"
 fi
-exec npx -y rea-agents@7.0.0 mcp
+export PATH
+
+# If global rea-agents package exists, use its CLI directly (owned registration)
+if [ -f "$LERD_NODE_GLOBAL" ]; then
+  exec node "$LERD_NODE_GLOBAL" mcp "$@"
+fi
+
+# Fallback: npx (will download temp copy) — works but doctor reports foreign
+exec npx -y rea-agents@7.2.0 mcp "$@"

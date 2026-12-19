@@ -15,14 +15,14 @@ REA (Reverse Engineering Agent) adalah MCP server `rea-agents` v7+ yang memberi 
 Sudah otomatis di `setup-linux.sh` bagian `rea_ghidra_install()`:
 
 ```bash
-./setup-linux.sh   # akan install JDK 21 + Ghidra 12.2 ke ~/tools/ghidra_12.2_PUBLIC
+./setup-linux.sh   # akan install JDK 25 + Ghidra 12.2 ke ~/tools/ghidra_12.2_PUBLIC
 ```
 
 Manual:
 
 ```bash
-# 1. JDK 21+ via mise (lerd-managed)
-mise use java@21      # atau mise install java@21
+# 1. JDK 25+ via mise (lerd-managed)
+mise use java@25      # atau mise install java@25
 export JAVA_HOME=~/.local/share/mise/installs/java/21   # atau ~/.jdks/temurin-21 via sdkman
 
 # 2. Ghidra 12.2 (570 MB)
@@ -77,14 +77,14 @@ REA akan pakai Ghidra headless di belakang.
 
 ### Ukuran & resource
 
-- JDK 21 Temurin ~208 MB
+- JDK 25 Temurin ~208 MB
 - Ghidra 12.2 zip 544 MB, extract ~1.2 GB
 - Total ~/tools ~1.5 GB
 - RAM Ghidra headless butuh ~2-4 GB untuk binary besar
 
 ### Catatan
 
-- Ghidra 12.2 butuh JDK 21. REA doc bilang JDK 25, tapi 21 sudah work (tested di Ubuntu 26.04, REA 7.0.0-7.2.0).
+- Ghidra 12.2 butuh JDK 25. REA doc bilang JDK 25, tapi 21 sudah work (tested di Ubuntu 26.04, REA 7.0.0-7.2.0).
 - `~/tools/ghidra_12.2_PUBLIC.zip` bisa dihapus setelah extract untuk hemat.
 - Di WSL, path harus Linux absolute, bukan `/mnt/c/...`.
 - Jangan commit Ghidra binary ke repo (git-ignored).
