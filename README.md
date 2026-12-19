@@ -12,10 +12,10 @@ konfigurasi, skill, dan wiring plugin. Renderer kecil dan script setup per-OS
 menyalin semuanya ke direktori discovery OpenCode di masing-masing mesin,
 sekaligus mengganti path absolut sesuai sistem operasi.
 
-> Update terakhir: [docs/update-2026-12-07.md](docs/update-2026-12-07.md)
-> (Node dikelola lerd, nvm pensiun). Sebelumnya:
-> [docs/update-2026-12-02.md](docs/update-2026-12-02.md)
-> (Node 24.23, rea 7, OpenDesign 0.27.3 + systemd service).
+> Update terakhir: [docs/rune-wsl-bridge.md](docs/rune-wsl-bridge.md)
+> (Rune WSL Bridge 4096 fixed + MCP ChildProcess.spawn fix + shortcut inject). Sebelumnya:
+> [docs/update-2026-12-07.md](docs/update-2026-12-07.md) (Node dikelola lerd, nvm pensiun),
+> [docs/update-2026-12-02.md](docs/update-2026-12-02.md) (Node 24.23, rea 7, OpenDesign 0.27.3 + systemd).
 
 ## Daftar isi
 
@@ -26,11 +26,15 @@ sekaligus mengganti path absolut sesuai sistem operasi.
 5. [Shell dan terminal](#shell-dan-terminal)
 6. [devmode](#devmode)
 7. [Obscura](#obscura)
-8. [oh-my-opencode-slim](#oh-my-opencode-slim)
-9. [Inventaris](#inventaris)
-10. [Di luar repo](#di-luar-repo)
-11. [Usage dan spend](#usage-dan-spend)
-12. [Keamanan](#keamanan)
+8. [Compass](#compass)
+9. [Bruno](#bruno)
+10. [ArtCraft](#artcraft-filmpdfsoundcraft)
+11. [Rune WSL Bridge](#rune-wsl-bridge)
+12. [oh-my-opencode-slim](#oh-my-opencode-slim)
+13. [Inventaris](#inventaris)
+14. [Di luar repo](#di-luar-repo)
+15. [Usage dan spend](#usage-dan-spend)
+16. [Keamanan](#keamanan)
 
 ## Mulai cepat
 
@@ -156,7 +160,6 @@ opencode-dotfile/
 │   ├── addons.md                 # addon terminal: zoxide, fzf, ripgrep, tldr, atuin, lazygit, jq, zlib
 │   ├── obscura.md                # browser headless Rust untuk MCP: install, wiring, tool, batasan
 │   ├── compass.md                # browser Compass Windows via WSLInterop: 35 tool, wizard, batasan
-│   ├── prism.md                  # download manager Prism Windows via WSLInterop: 13 tool, antrean
 │   ├── bruno.md                  # Bruno MCP (@usebruno/mcp): 17 tool, mode bebas, batasan WSL
 │   ├── artcraft.md               # FilmCraft/PdfCraft/SoundCraft Windows via WSLInterop: 17+217+17 tool, headless vs bridge
 │   ├── omo-slim.md               # preset agent/model oh-my-opencode-slim: peran + cara ganti model
@@ -333,41 +336,28 @@ dan di mesin tanpa Compass server ini di-render nonaktif. Syaratnya:
 Detail lengkap (35 tool, batasan profil/space, cara verifikasi):
 [docs/compass.md](docs/compass.md).
 
-## Prism
-
-Download manager Prism (Windows) juga membawa MCP server stdio sendiri
-(`prism-native-host.exe mcp` di `%LOCALAPPDATA%\Prism`). Pola aksesnya sama
-seperti Compass: dieksekusi langsung dari WSL lewat WSLInterop, berbicara ke
-proses `prism.exe` yang berjalan — daftar download, antrean, statistik,
-bahkan menambah download baru (file, video, magnet).
-
-```sh
-opencode mcp add prism --global -- "/mnt/c/Users/<user>/AppData/Local/Prism/prism-native-host.exe" mcp
-```
-
-Di repo ini wiring-nya lewat token `{{PRISM_MCP_BIN}}` dengan resolver yang
-sama seperti Compass (glob `/mnt/c/Users/*/...`, nonaktif otomatis bila exe
-tidak ditemukan). Argumen `mcp` wajib ada; tanpa itu exe berjalan sebagai
-native host biasa. Syaratnya: **Prism sedang terbuka**.
-
-Detail lengkap (13 tool, cara verifikasi): [docs/prism.md](docs/prism.md).
-
 ## Bruno
 
 Bruno (alternatif Postman) memasang MCP server resmi
-(`@usebruno/mcp`, dijalankan `npx`) yang memberi agent akses baca, tulis,
+(`@usebruno/mcp`, dijalankan via `bunx` agar `ChildProcess.spawn` tidak
+`NotFound` di systemd minimal PATH) yang memberi agent akses baca, tulis,
 dan eksekusi collection API Bruno di disk — tanpa app desktop terbuka.
 
 ```sh
-opencode mcp add bruno --global -- npx -y @usebruno/mcp
+opencode mcp add bruno --global -- bunx -y @usebruno/mcp
+# atau via npx (versi lama sebelum fix PATH):
+# opencode mcp add bruno --global -- npx -y @usebruno/mcp
 ```
 
-Di repo ini terdaftar sebagai `bruno` (local) di `mcp.bruno` tanpa token
-path. Mode bebas: tidak ada `--collection`, jadi path absolut collection
-mana pun bisa langsung dipakai (`/mnt/c/...` untuk collection Windows);
-auto-discovery dari preferensi desktop Bruno tidak terbaca karena server
-jalan di WSL. Pin collection tertentu lewat `--collection <path>` di array
-`command`.
+Di repo ini terdaftar sebagai `bruno` (local) di `mcp.bruno` memakai token
+`{{BRUNO_MCP_BIN}}` → absolute `/home/viasco/.bun/bin/bunx` (di-render
+`bunx -y @usebruno/mcp`). Mode bebas: tidak ada `--collection`, jadi path
+absolut collection mana pun bisa langsung dipakai (`/mnt/c/...` untuk
+collection Windows); auto-discovery dari preferensi desktop Bruno tidak
+terbaca karena server jalan di WSL. Pin collection tertentu lewat
+`--collection <path>` di array `command`. Fix `NotFound` datang dari race
+systemd `0.0.0.0:4096` vs random `127.0.0.1:19474` — kini `service.json`
+di-lock ke `4096` dengan PATH `bun:lerd/bin:mise/shims:local/bin`.
 
 Detail lengkap (17 tool, batasan `{{process.env.*}}`, cara verifikasi):
 [docs/bruno.md](docs/bruno.md).
@@ -377,7 +367,7 @@ Detail lengkap (17 tool, batasan `{{process.env.*}}`, cara verifikasi):
 Tiga app kreatif Windows dari ArtCraft — editor video FilmCraft, editor PDF
 PdfCraft, dan DAW SoundCraft — masing-masing menyertakan helper
 `<app>-cli.exe` dengan subcommand `mcp` yang menyajikan MCP server stdio.
-Dari WSL ketiganya dieksekusi langsung lewat WSLInterop (pola Compass/Prism),
+Dari WSL ketiganya dieksekusi langsung lewat WSLInterop (pola Compass),
 tanpa bridge; secara default engine-nya headless, jadi app desktop tidak
 perlu terbuka — tool `ui_*`/APP_ONLY butuh mode bridge ke app yang jalan.
 
@@ -397,6 +387,80 @@ PdfCraft butuh path gaya Windows (`C:\...`) untuk membuka file — path
 
 Detail lengkap (17 + 217 + 17 tool, mode headless vs bridge, cara verifikasi):
 [docs/artcraft.md](docs/artcraft.md).
+
+## Rune WSL Bridge
+
+OpenCode Desktop Rune (Rust, `packages/desktop`) di Windows biasanya spawn
+bundled `opencode-cli.exe` sendiri dan menyimpan state di `%APPDATA%`. Supaya
+histori, skill, MCP, dan session **reflect ke WSL** (single source of truth),
+bridge ini memaksa Desktop connect ke server WSL `0.0.0.0:4096` fixed port.
+
+**Isi:** `config/rune-wsl-bridge/` — `opencode.service` (systemd user, fixed 4096),
+`launch-rune-wsl.bat` (no pause, `WindowStyle=7` Minimized, fast path
+`ai.opencode.desktop`), `launch-rune-wsl.ps1`, `launch-rune-wsl-hidden.vbs`
+(zero console), `install-shortcut.ps1` (modes `wrapper|inject|global|both|uninstall`),
+`FIND_EXE.ps1`, zip bundle, plus `README.md` & `SETUP_WINDOWS.md`.
+
+**Cara kerja (dev branch verified `crates/opencode-kit/src/client.rs`):**
+
+- `OPENCODE_SERVER_URL` + `OPENCODE_SERVER_PASSWORD` → `servers/mod.rs::explicit_env_url()=true`
+  → `registered()=None` → Desktop tidak spawn sidecar, langsung `Server::with_password` Basic `:TOKEN`
+- `Server { remote_files:true }` — komen upstream: "WSL distro server, SSH tunnel, contributed server"
+- `service.json` di-lock ke `http://127.0.0.1:4096` (systemd `0.0.0.0:4096`), password diambil dari
+  `journalctl --user -u opencode.service | grep "server password"`
+- Launcher baca token dari `\\wsl$\Ubuntu\home\<user>\.local\state\opencode\service.json`,
+  test `127.0.0.1:4096` (mirrored networking `networkingMode=mirrored` di `%USERPROFILE%\.wslconfig`),
+  fallback ke WSL IP `172.x` jika mirrored off
+
+**Setup sekali:**
+
+```powershell
+# 1. %USERPROFILE%\.wslconfig -> [wsl2] networkingMode=mirrored
+wsl --shutdown
+
+# 2. WSL
+mkdir -p ~/.config/systemd/user
+cp ~/Koding/opencode-dotfile/config/rune-wsl-bridge/opencode.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now opencode.service
+loginctl enable-linger $USER
+
+# 3. Firewall Admin PS
+New-NetFirewallRule -DisplayName "opencode WSL 4096" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 4096
+
+# 4. Install Desktop Rune dev build x64
+# https://opencode.ai/update/api/dev/desktop/opencode/opencode-desktop-win-x64.exe
+
+# 5. Launch
+Copy-Item "\\wsl$\Ubuntu\home\viasco\rune-wsl-bridge.zip" $env:USERPROFILE\Downloads\ -Force
+Expand-Archive $env:USERPROFILE\Downloads\rune-wsl-bridge.zip $env:USERPROFILE\Documents\ -Force
+cd $env:USERPROFILE\Documents\rune-wsl-bridge
+.\install-shortcut.ps1 -Mode wrapper   # bikin OpenCode (WSL Backend).lnk di Desktop + Start Menu, Minimized, VBS hidden
+# atau
+powershell -ExecutionPolicy Bypass -File .\install-shortcut.ps1 -Mode wrapper
+```
+
+**Known issues & fix:**
+
+- `Project folder not found C:\Users\...\Default Project` → normal, server di WSL tidak lihat path Windows.
+  Klik `Choose project` → ketik `\\wsl$\Ubuntu\home\viasco` → pilih project WSL.
+- Window terminal tidak close saat Desktop close → sebelumnya `pause` di bat, kini di-fix: bat no pause + VBS hidden
+  + shortcut `WindowStyle=7` Minimized. Server systemd `4096` sengaja tetap hidup (daemon).
+- `NotFound: ChildProcess.spawn` MCP (`bruno`, `codegraph`, `lerd`, `compass`, `artcraft`) → race `19474`
+  vs `4096` + bare `npx`/`codegraph` di minimal systemd PATH.
+  Fix: template pakai absolute `/home/viasco/.bun/bin/bunx`, `/home/viasco/.local/share/lerd/bin/codegraph`,
+  `/home/viasco/.local/bin/lerd`, `/home/viasco/.local/share/lerd/bin/rust-anything`; service PATH
+  `bun:local/bin:mise/shims:lerd/bin:mise node 24.23.0:cargo`; `service.json` lock ke 4096.
+- TUI Windows perlu uninstall? Tidak — `setx OPENCODE_SERVER_URL=http://127.0.0.1:4096` +
+  `setx OPENCODE_SERVER_PASSWORD=PASS` biar TUI Windows juga jadi thin client ke WSL.
+
+**OMO Slim core di Desktop?** Ya — server layer `oh-my-opencode-slim` (agents Task/Explore/Plan, librarian
+`context7`/`gh_grep`, preset inheritance) jalan di server WSL `4096`, jadi prompt `delegasikan ke agent-agent
+OMO Slim` dari Desktop tetap enrich via pipeline plugin server, hanya UI picker model/banner yang TUI-only.
+Verifikasi: `journalctl --user -u opencode.service -f` lalu prompt dari Desktop → log `[oh-my-opencode-slim]`.
+
+Detail lengkap FAQ + shared vs local table:
+[docs/rune-wsl-bridge.md](docs/rune-wsl-bridge.md) & `config/rune-wsl-bridge/README.md`.
 
 ## oh-my-opencode-slim
 
@@ -455,19 +519,19 @@ Terdaftar di `config/opencode.json.template.mcp`.
 | **open-design** | local | aktif | Daemon Open Design (`apps/daemon/dist/cli.js`); menyajikan artifact/project design. Dijalankan sebagai systemd user service `open-design-daemon` (`~/.local/bin/open-design-daemon`) di `http://127.0.0.1:34215`. |
 | **needmcp** | remote | aktif | Toko komponen/desain UI (`https://needmcp.com/mcp`), memakai key `{env:NEEDMCP_API_KEY}`. Terdaftar di `mcp.servers.needmcp` dengan `protocol: "legacy"`; lihat [docs/update-2026-12-07.md](docs/update-2026-12-07.md). |
 | **21st** | remote | aktif | Registry komponen React/Tailwind (`https://21st.dev/api/mcp`): `search`, `get_component`, `get_theme`, bookmarks. Key `{env:TWENTYFIRST_API_KEY}`, dikirim sebagai header `x-api-key`. |
-| **codegraph** | local | aktif | Grafik pengetahuan kode (`codegraph serve --mcp`), untuk query simbol dan arsitektur. |
-| **lerd** | local | aktif | Lingkungan PHP lokal Podman (`lerd mcp`): site, service, db, worker, log, profil request. Butuh `lerd` ter-install. |
+| **codegraph** | local | aktif | Grafik pengetahuan kode (`{{CODEGRAPH_BIN}} serve --mcp` → `/home/viasco/.local/share/lerd/bin/codegraph`), untuk query simbol dan arsitektur. Fix `NotFound: ChildProcess.spawn` sebelumnya: pakai absolute path dari `lerd/bin`, bukan bare `codegraph`. |
+| **lerd** | local | aktif | Lingkungan PHP lokal Podman (`{{LERD_BIN}} mcp` → `~/.local/bin/lerd`): site, service, db, worker, log, profil request. Butuh `lerd` ter-install. Fix absolute path. |
 | **obscura** | local | aktif | Browser headless Rust (`obscura mcp --stealth --allow-private-network`), 38 tool: navigate, snapshot, click, fill form, extract, tab, cookie/session, screenshot, PDF. Pengganti headless Chrome yang jauh lebih ringan; `--allow-private-network` agar bisa membuka dev server lokal. Path via token `{{OBSCURA_BIN}}`. Detail: [docs/obscura.md](docs/obscura.md). |
 | **rea** | local | aktif | Reverse engineering (`npx -y rea-agents@7.0.0 mcp`) via wrapper `~/.local/bin/rea-mcp`: binary, Electron, browser, firmware. Wrapper menjalankan Node 24 milik lerd karena rea 7 butuh Node >= 24.22.1. `GHIDRA_INSTALL_DIR`/`JAVA_HOME` via token `{{REA_GHIDRA_DIR}}`/`{{REA_JAVA_HOME}}`; kosong berarti tool Ghidra mati, sisanya tetap jalan. |
 | **web-search** | local | aktif | Search web lokal (`{{WEB_SEARCH_MCP_DIR}}/dist/index.js`). Checkout `mcp-servers/web-search-mcp`, harus di-build dulu. |
-| **compass** | local (WSL→Windows) | aktif | Browser Compass Windows via WSLInterop (`compass-mcp.exe`, token `{{COMPASS_MCP_BIN}}` di-glob dari `/mnt/c/Users/*`): 35 tool baca/interaksi tab yang terbuka. Compass harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/compass.md](docs/compass.md). |
-| **prism** | local (WSL→Windows) | aktif | Download manager Prism Windows via WSLInterop (`prism-native-host.exe mcp`, token `{{PRISM_MCP_BIN}}`): 13 tool daftar/antrean/statistik download, tambah download (file/video/magnet). Prism harus terbuka; nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/prism.md](docs/prism.md). |
-| **bruno** | local | aktif | Bruno MCP (`npx -y @usebruno/mcp`): 17 tool baca/tulis/eksekusi collection API Bruno (alternatif Postman). Mode bebas tanpa `--collection`: path absolut `/mnt/c/...` diterima langsung; auto-discovery desktop Windows tidak terbaca dari WSL. Detail: [docs/bruno.md](docs/bruno.md). |
-| **filmcraft** | local (WSL→Windows) | aktif | Editor video FilmCraft Windows via WSLInterop (`filmcraft-cli.exe mcp`, token `{{FILMCRAFT_MCP_BIN}}`): 17 tool engine command (undoable), inspect proyek/sequence, import media, render frame/preview. Headless secara default; `ui_*` butuh mode bridge. Nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/artcraft.md](docs/artcraft.md). |
-| **pdfcraft** | local (WSL→Windows) | aktif | Editor PDF PdfCraft Windows via WSLInterop (`pdfcraft-cli.exe mcp`, token `{{PDFCRAFT_MCP_BIN}}`): 217 tool buka/inspect/edit PDF (undoable, tersimpan hanya lewat `doc_save`). Path file harus gaya Windows (`C:\...`). Nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/artcraft.md](docs/artcraft.md). |
-| **soundcraft** | local (WSL→Windows) | aktif | DAW SoundCraft Windows via WSLInterop (`soundcraft-cli.exe mcp`, token `{{SOUNDCRAFT_MCP_BIN}}`): 17 tool `execute`/`batch` engine command, inspect sesi, import audio, bounce mix. Headless secara default; tool APP_ONLY butuh app dengan control channel. Nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/artcraft.md](docs/artcraft.md). |
-| **rust-anything** | local | aktif | Port TypeScript/JavaScript/Python/C/Go/Ruby/Java/dll ke Rust satu unit terverifikasi (`rust-anything mcp`): analyze → bridge → record → port → build → diff → shadow → gate. Butuh CLI `rust-anything` terinstall di PATH. |
+| **compass** | local (WSL→Windows) | aktif | Browser Compass Windows via WSLInterop (`compass-mcp.exe`, token `{{COMPASS_MCP_BIN}}` di-glob dari `/mnt/c/Users/*`): 35 tool baca/interaksi tab yang terbuka. Compass harus terbuka; nonaktif otomatis bila exe tidak ditemukan. `NotFound` bila `/mnt/c` belum mount saat systemd boot — restart service setelah mount. Detail: [docs/compass.md](docs/compass.md). |
+| **bruno** | local | aktif | Bruno MCP (`{{BRUNO_MCP_BIN}} -y @usebruno/mcp` → `~/.bun/bin/bunx -y @usebruno/mcp`): 17 tool baca/tulis/eksekusi collection API Bruno (alternatif Postman). Sebelumnya `npx -y` bare → `NotFound` di systemd minimal PATH. Mode bebas tanpa `--collection`: path absolut `/mnt/c/...` diterima langsung; auto-discovery desktop Windows tidak terbaca dari WSL. Detail: [docs/bruno.md](docs/bruno.md). |
+| **filmcraft** | local (WSL→Windows) | aktif | Editor video FilmCraft Windows via WSLInterop (`filmcraft-cli.exe mcp`, token `{{FILMCRAFT_MCP_BIN}}`): 17 tool engine command (undoable), inspect proyek/sequence, import media, render frame/preview. Headless secara default; `ui_*` butuh mode bridge. Nonaktif otomatis bila exe tidak ditemukan. `NotFound` bila path Windows tidak ada saat boot — sama seperti compass. Detail: [docs/artcraft.md](docs/artcraft.md). |
+| **pdfcraft** | local (WSL→Windows) | aktif | Editor PDF PdfCraft Windows via WSLInterop (`pdfcraft-cli.exe mcp`, token `{{PDFCRAFT_MCP_BIN}}`): 217 tool buka/inspect/edit PDF (undoable, tersimpan hanya lewat `doc_save`). Path file harus gaya Windows (`C:\...`). Nonaktif otomatis bila exe tidak ditemukan. |
+| **soundcraft** | local (WSL→Windows) | aktif | DAW SoundCraft Windows via WSLInterop (`soundcraft-cli.exe mcp`, token `{{SOUNDCRAFT_MCP_BIN}}`): 17 tool `execute`/`batch` engine command, inspect sesi, import audio, bounce mix. Headless secara default; tool APP_ONLY butuh app dengan control channel. Nonaktif otomatis bila exe tidak ditemukan. |
+| **rust-anything** | local | aktif | Port TypeScript/JavaScript/Python/C/Go/Ruby/Java/dll ke Rust (`{{RUST_ANYTHING_BIN}} mcp` → `lerd/bin/rust-anything`): analyze → bridge → record → port → build → diff → shadow → gate. Sebelumnya bare `rust-anything` → `NotFound`, kini absolute path. Butuh CLI `rust-anything` terinstall. |
 | **context-mode** | local | aktif (live saja) | MCP `ctx_*` untuk kontrol context window. Di template hanya plugin `context-mode`; entri `mcp.context-mode` ditambahkan otomatis oleh OpenCode ke config live (install global `context-mode/server.mjs --agent opencode`), tidak di-render dari template. |
+| **rune-wsl-bridge** | systemd + bat/ps1 | aktif | Desktop Rune (Rust) di Windows → backend WSL `0.0.0.0:4096` fixed port. `opencode.service` systemd dengan PATH lengkap `bun:lerd/bin:mise/shims:local/bin`, `OPENCODE_SERVER_URL` + `OPENCODE_SERVER_PASSWORD` injection via `launch-rune-wsl.bat` / `.ps1` / `install-shortcut.ps1`. Fix race `127.0.0.1:19474` vs `4096`: `service.json` di-lock ke 4096, `WindowStyle=7` Minimized + `launch-rune-wsl-hidden.vbs` (no console). `config/rune-wsl-bridge/` berisi launcher, service, FIND_EXE, zip bundle. OMO Slim core agents tetap jalan dari Desktop karena server layer di WSL 4096. Detail: [docs/rune-wsl-bridge.md](docs/rune-wsl-bridge.md) & `config/rune-wsl-bridge/README.md`. |
 | **headroom** | local | nonaktif | Dimatikan; path binary via `{{HEADROOM_BIN}}`. |
 
 ### Providers model

@@ -8,32 +8,53 @@
   "mcp": {
     "compass": {
       "type": "local",
-      "command": ["{{COMPASS_MCP_BIN}}"],
+      "command": [
+        "{{COMPASS_MCP_BIN}}"
+      ],
       "enabled": true
     },
     "filmcraft": {
       "type": "local",
-      "command": ["{{FILMCRAFT_MCP_BIN}}", "mcp"],
+      "command": [
+        "{{FILMCRAFT_MCP_BIN}}",
+        "mcp"
+      ],
       "enabled": true
     },
     "pdfcraft": {
       "type": "local",
-      "command": ["{{PDFCRAFT_MCP_BIN}}", "mcp"],
+      "command": [
+        "{{PDFCRAFT_MCP_BIN}}",
+        "mcp"
+      ],
       "enabled": true
     },
     "soundcraft": {
       "type": "local",
-      "command": ["{{SOUNDCRAFT_MCP_BIN}}", "mcp"],
+      "command": [
+        "{{SOUNDCRAFT_MCP_BIN}}",
+        "mcp"
+      ],
       "enabled": true
     },
     "headroom": {
       "enabled": false,
       "type": "local",
-      "command": ["{{HEADROOM_BIN}}", "mcp", "serve"]
+      "command": [
+        "{{HEADROOM_BIN}}",
+        "mcp",
+        "serve"
+      ]
     },
     "open-design": {
       "type": "local",
-      "command": ["{{NODE_BIN}}", "{{OPEN_DESIGN_DIR}}/apps/daemon/dist/cli.js", "mcp", "--daemon-url", "http://127.0.0.1:34215"]
+      "command": [
+        "{{NODE_BIN}}",
+        "{{OPEN_DESIGN_DIR}}/apps/daemon/dist/cli.js",
+        "mcp",
+        "--daemon-url",
+        "http://127.0.0.1:34215"
+      ]
     },
     "servers": {
       "needmcp": {
@@ -56,22 +77,36 @@
     },
     "codegraph": {
       "type": "local",
-      "command": ["{{CODEGRAPH_BIN}}", "serve", "--mcp"],
+      "command": [
+        "{{CODEGRAPH_BIN}}",
+        "serve",
+        "--mcp"
+      ],
       "enabled": true
     },
     "lerd": {
       "type": "local",
-      "command": ["{{LERD_BIN}}", "mcp"],
+      "command": [
+        "{{LERD_BIN}}",
+        "mcp"
+      ],
       "enabled": true
     },
     "obscura": {
       "type": "local",
-      "command": ["{{OBSCURA_BIN}}", "mcp", "--stealth", "--allow-private-network"],
+      "command": [
+        "{{OBSCURA_BIN}}",
+        "mcp",
+        "--stealth",
+        "--allow-private-network"
+      ],
       "enabled": true
     },
     "rea": {
       "type": "local",
-      "command": ["{{REA_MCP_BIN}}"],
+      "command": [
+        "{{REA_MCP_BIN}}"
+      ],
       "enabled": true,
       "environment": {
         "GHIDRA_INSTALL_DIR": "{{REA_GHIDRA_DIR}}",
@@ -80,18 +115,1952 @@
     },
     "rust-anything": {
       "type": "local",
-      "command": ["{{RUST_ANYTHING_BIN}}", "mcp"],
+      "command": [
+        "{{RUST_ANYTHING_BIN}}",
+        "mcp"
+      ],
       "enabled": true
     },
     "web-search": {
       "type": "local",
-      "command": ["{{NODE_BIN}}", "{{WEB_SEARCH_MCP_DIR}}/dist/index.js"],
+      "command": [
+        "{{NODE_BIN}}",
+        "{{WEB_SEARCH_MCP_DIR}}/dist/index.js"
+      ],
       "enabled": true
     },
     "bruno": {
       "type": "local",
-      "command": ["{{BRUNO_MCP_BIN}}", "-y", "@usebruno/mcp"],
+      "command": [
+        "{{BRUNO_MCP_BIN}}",
+        "-y",
+        "@usebruno/mcp"
+      ],
       "enabled": true
+    }
+  },
+  "providers": {
+    "octa-labs": {
+      "name": "Octalabs",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://octalabs.id/v1",
+        "apiKey": "{env:OCTA_LABS_API_KEY}"
+      },
+      "models": {
+        "amazon-ergo": {
+          "name": "amazon-ergo",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 1,
+            "output": 3,
+            "cache_read": 0.03,
+            "cache_write": 0
+          }
+        },
+        "claude-fable-5": {
+          "name": "claude-fable-5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.2296,
+            "output": 0.2296,
+            "cache_read": 0.2296,
+            "cache_write": 2.28375
+          }
+        },
+        "claude-fable-5-1": {
+          "name": "claude-fable-5-1",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.2296,
+            "output": 0.2296,
+            "cache_read": 0.2296,
+            "cache_write": 2.28375
+          }
+        },
+        "claude-fable-5-2": {
+          "name": "claude-fable-5-2",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.2296,
+            "output": 0.2296,
+            "cache_read": 0.2296,
+            "cache_write": 2.28375
+          }
+        },
+        "claude-haiku-5-5": {
+          "name": "claude-haiku-5-5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.07665,
+            "output": 0.1,
+            "cache_read": 0.04,
+            "cache_write": 0.05
+          }
+        },
+        "claude-opus-5": {
+          "name": "claude-opus-5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.139,
+            "output": 0.3,
+            "cache_read": 0.19,
+            "cache_write": 0.4
+          }
+        },
+        "claude-opus-5-5": {
+          "name": "claude-opus-5-5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.2,
+            "output": 0.3,
+            "cache_read": 0.19,
+            "cache_write": 0.4
+          }
+        },
+        "claude-sonnet-5": {
+          "name": "claude-sonnet-5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.15,
+            "output": 0.3,
+            "cache_read": 0.1,
+            "cache_write": 0.4
+          }
+        },
+        "claude-sonnet-5.5": {
+          "name": "claude-sonnet-5.5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.15,
+            "output": 0.3,
+            "cache_read": 0.09,
+            "cache_write": 0.4
+          }
+        },
+        "deepseek-v4-flash-0731": {
+          "name": "deepseek-v4-flash-0731",
+          "limit": {
+            "context": 1000000,
+            "output": 393216
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.0544,
+            "output": 0.1631,
+            "cache_read": 0.0018,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4-flash-vision-exp": {
+          "name": "deepseek-v4-flash-vision-exp",
+          "limit": {
+            "context": 1000000,
+            "output": 393216
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.1667,
+            "output": 0.5,
+            "cache_read": 0.0054,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4-pro-0813": {
+          "name": "deepseek-v4-pro-0813",
+          "limit": {
+            "context": 1000000,
+            "output": 393216
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.6336,
+            "output": 1.9008,
+            "cache_read": 0.0212,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash": {
+          "name": "deepseek-v4.1-flash",
+          "limit": {
+            "context": 1000000,
+            "output": 384000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.0428,
+            "output": 0.1711,
+            "cache_read": 0.0009,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash-1017": {
+          "name": "deepseek-v4.1-flash-1017",
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.0697,
+            "output": 0.2786,
+            "cache_read": 0.0014,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash-1017-abliterated": {
+          "name": "deepseek-v4.1-flash-1017-abliterated",
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.2,
+            "output": 1.2,
+            "cache_read": 0.015,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash-1214": {
+          "name": "deepseek-v4.1-flash-1214",
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.09552,
+            "output": 0.38208,
+            "cache_read": 0.0019104,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash-1214-abliterated:fast": {
+          "name": "deepseek-v4.1-flash-1214-abliterated:fast",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.24,
+            "output": 0.72,
+            "cache_read": 0.018,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash-1214-flex": {
+          "name": "deepseek-v4.1-flash-1214-flex",
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.15,
+            "output": 0.3,
+            "cache_read": 0.0015,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash-1214-uncensored": {
+          "name": "deepseek-v4.1-flash-1214-uncensored",
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.153,
+            "output": 0.612,
+            "cache_read": 0.01989,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash-abliterated": {
+          "name": "deepseek-v4.1-flash-abliterated",
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.175,
+            "output": 0.7,
+            "cache_read": 0.0035,
+            "cache_write": 0
+          }
+        },
+        "deepseek-v4.1-flash:1214-abliterated": {
+          "name": "deepseek-v4.1-flash:1214-abliterated",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.198,
+            "output": 0.792,
+            "cache_read": 0.02574,
+            "cache_write": 0
+          }
+        },
+        "ergo-cyber": {
+          "name": "ergo-cyber",
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 1.125,
+            "output": 3.375,
+            "cache_read": 0.09375,
+            "cache_write": 0
+          }
+        },
+        "gemini-4-argon": {
+          "name": "gemini-4-argon",
+          "limit": {
+            "context": 1048576,
+            "output": 32768
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.6125,
+            "output": 3.0625,
+            "cache_read": 0.0308,
+            "cache_write": 0.0308
+          }
+        },
+        "gemini-4-carbon": {
+          "name": "gemini-4-carbon",
+          "limit": {
+            "context": 1048576,
+            "output": 32768
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.78575,
+            "output": 3.928575,
+            "cache_read": 0.039285,
+            "cache_write": 0.039285
+          }
+        },
+        "gemini-4-helium": {
+          "name": "gemini-4-helium",
+          "limit": {
+            "context": 1048576,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.20965,
+            "output": 1.04825,
+            "cache_read": 0.0105,
+            "cache_write": 0
+          }
+        },
+        "gemini-4-hydrogen": {
+          "name": "gemini-4-hydrogen",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.84,
+            "output": 4.2,
+            "cache_read": 0.042,
+            "cache_write": 0.042
+          }
+        },
+        "gemini-4-neon": {
+          "name": "gemini-4-neon",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.98,
+            "output": 4.9,
+            "cache_read": 0.049,
+            "cache_write": 0.049
+          }
+        },
+        "glm-5.2": {
+          "name": "glm-5.2",
+          "limit": {
+            "context": 1000000,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.0864,
+            "output": 0.30315,
+            "cache_read": 0.02205,
+            "cache_write": 0.02205
+          }
+        },
+        "glm-5.3": {
+          "name": "glm-5.3",
+          "limit": {
+            "context": 1000000,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.1767,
+            "output": 0.5553,
+            "cache_read": 0.0329,
+            "cache_write": 0
+          }
+        },
+        "glm-5.3-abliterated": {
+          "name": "glm-5.3-abliterated",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 4.6667,
+            "output": 14.6667,
+            "cache_read": 0.8667,
+            "cache_write": 0
+          }
+        },
+        "glm-5.3-flash": {
+          "name": "glm-5.3-flash",
+          "limit": {
+            "context": 1000000,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.0175,
+            "output": 0.05845,
+            "cache_read": 0.0035,
+            "cache_write": 0
+          }
+        },
+        "glm-5.3-flash-abliterated:ultrafast": {
+          "name": "glm-5.3-flash-abliterated:ultrafast",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.1875,
+            "output": 0.625,
+            "cache_read": 0.0375,
+            "cache_write": 0
+          }
+        },
+        "glm-5.3-flashx": {
+          "name": "glm-5.3-flashx",
+          "limit": {
+            "context": 1000000,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.2093,
+            "output": 0.707,
+            "cache_read": 0.0425,
+            "cache_write": 0
+          }
+        },
+        "glm-5.3-uncensored": {
+          "name": "glm-5.3-uncensored",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.8334,
+            "output": 2.8154,
+            "cache_read": 0.169,
+            "cache_write": 0.0001
+          }
+        },
+        "glm-5.4": {
+          "name": "glm-5.4",
+          "limit": {
+            "context": 1000000,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.3234,
+            "output": 1.0164,
+            "cache_read": 0.0602,
+            "cache_write": 0.0000035
+          }
+        },
+        "gpt-6-astra": {
+          "name": "gpt-6-astra",
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.1554,
+            "output": 0.7763,
+            "cache_read": 0.1,
+            "cache_write": 0.1939
+          }
+        },
+        "gpt-6-luna": {
+          "name": "gpt-6-luna",
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.06265,
+            "output": 0.31325,
+            "cache_read": 0.0063,
+            "cache_write": 0.0784
+          }
+        },
+        "gpt-6.1-sol": {
+          "name": "gpt-6.1-sol",
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.042,
+            "output": 0.20965,
+            "cache_read": 0.1,
+            "cache_write": 0.01575
+          }
+        },
+        "gpt-6.1-terra": {
+          "name": "gpt-6.1-terra",
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.1132,
+            "output": 0.566,
+            "cache_read": 0.0057,
+            "cache_write": 0
+          }
+        },
+        "gpt-6.2-astra": {
+          "name": "gpt-6.2-astra",
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.308,
+            "output": 1.54,
+            "cache_read": 0.1,
+            "cache_write": 0.385
+          }
+        },
+        "gpt-6.3-astra": {
+          "name": "gpt-6.3-astra",
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.16345,
+            "output": 0.81725,
+            "cache_read": 0.00805,
+            "cache_write": 0
+          }
+        },
+        "grok-4.6": {
+          "name": "grok-4.6",
+          "limit": {
+            "context": 500000,
+            "output": 500000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.06,
+            "output": 0.18,
+            "cache_read": 0.015,
+            "cache_write": 0.06
+          }
+        },
+        "grok-4.7": {
+          "name": "grok-4.7",
+          "limit": {
+            "context": 500000,
+            "output": 500000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.4,
+            "output": 1.2,
+            "cache_read": 0.1,
+            "cache_write": 0
+          }
+        },
+        "grok-4.7-build-fast": {
+          "name": "grok-4.7-build-fast",
+          "limit": {
+            "context": 500000,
+            "output": 500000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.5,
+            "output": 1.5,
+            "cache_read": 0.125,
+            "cache_write": 0
+          }
+        },
+        "hy4": {
+          "name": "hy4",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.782,
+            "output": 2.3451,
+            "cache_read": 0.0394,
+            "cache_write": 0
+          }
+        },
+        "hy4-abliterated": {
+          "name": "hy4-abliterated",
+          "limit": {
+            "context": 1048576,
+            "output": 524288
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.50625,
+            "output": 1.40625,
+            "cache_read": 0.0375,
+            "cache_write": 0.25
+          }
+        },
+        "hy4-preview": {
+          "name": "hy4-preview",
+          "limit": {
+            "context": 1048576,
+            "output": 64000
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 1.2,
+            "output": 3.5986,
+            "cache_read": 0.0605,
+            "cache_write": 0
+          }
+        },
+        "inkling-2-mini": {
+          "name": "inkling-2-mini",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.08955,
+            "output": 0.3582,
+            "cache_read": 0.01791,
+            "cache_write": 0
+          }
+        },
+        "inkling-2-mini-abliterated": {
+          "name": "inkling-2-mini-abliterated",
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.18,
+            "output": 0.45,
+            "cache_read": 0.04,
+            "cache_write": 0
+          }
+        },
+        "inkling-2-mini-pi-adapted": {
+          "name": "inkling-2-mini-pi-adapted",
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.075,
+            "output": 0.6,
+            "cache_read": 0.015,
+            "cache_write": 0
+          }
+        },
+        "kimi-k2.7-code": {
+          "name": "kimi-k2.7-code",
+          "limit": {
+            "context": 262144,
+            "output": 262144
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.08225,
+            "output": 0.3738,
+            "cache_read": 0.014,
+            "cache_write": 0
+          }
+        },
+        "kimi-k3": {
+          "name": "kimi-k3",
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.3,
+            "output": 1.5,
+            "cache_read": 0.03,
+            "cache_write": 0
+          }
+        },
+        "kimi-k3.1-pro": {
+          "name": "kimi-k3.1-pro",
+          "limit": {
+            "context": 1048576,
+            "output": 1048576
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.4,
+            "output": 2,
+            "cache_read": 0.04,
+            "cache_write": 0
+          }
+        },
+        "kimi-k3.1-pro-abliterated": {
+          "name": "kimi-k3.1-pro-abliterated",
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 2.388,
+            "output": 9.552,
+            "cache_read": 0.2388,
+            "cache_write": 0
+          }
+        },
+        "kimi-k3.1-pro-uncensored": {
+          "name": "kimi-k3.1-pro-uncensored",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 8,
+            "output": 40,
+            "cache_read": 0.8,
+            "cache_write": 1
+          }
+        },
+        "mimo-v2.6-flash": {
+          "name": "mimo-v2.6-flash",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.06405,
+            "output": 0.1281,
+            "cache_read": 0.001295,
+            "cache_write": 0
+          }
+        },
+        "mimo-v2.6-pro": {
+          "name": "mimo-v2.6-pro",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.245,
+            "output": 0.49,
+            "cache_read": 0.0020265,
+            "cache_write": 0
+          }
+        },
+        "minimax-m3": {
+          "name": "minimax-m3",
+          "limit": {
+            "context": 1000000,
+            "output": 524288
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.126,
+            "output": 0.504,
+            "cache_read": 0.0252,
+            "cache_write": 0
+          }
+        },
+        "minimax-m3.1-flash": {
+          "name": "minimax-m3.1-flash",
+          "limit": {
+            "context": 1000000,
+            "output": 524288
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.06125,
+            "output": 0.245,
+            "cache_read": 0.0063,
+            "cache_write": 0
+          }
+        },
+        "minimax-m4": {
+          "name": "minimax-m4",
+          "limit": {
+            "context": 1000000,
+            "output": 262144
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.4,
+            "output": 1.55,
+            "cache_read": 0.025,
+            "cache_write": 0
+          }
+        },
+        "muse-ember-1.0": {
+          "name": "muse-ember-1.0",
+          "limit": {
+            "context": 1048576,
+            "output": 524288
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.35,
+            "output": 1.75,
+            "cache_read": 0.014,
+            "cache_write": 0
+          }
+        },
+        "muse-spark-1.3": {
+          "name": "muse-spark-1.3",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.3612,
+            "output": 1.22815,
+            "cache_read": 0.0434,
+            "cache_write": 0
+          }
+        },
+        "muse-wonder-1.0": {
+          "name": "muse-wonder-1.0",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.7,
+            "output": 3.5,
+            "cache_read": 0.329,
+            "cache_write": 0
+          }
+        },
+        "qwen4-35b-a3b": {
+          "name": "qwen4-35b-a3b",
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.07164,
+            "output": 0.42984,
+            "cache_read": 0.003582,
+            "cache_write": 0
+          }
+        },
+        "qwen4-35b-a3b-obliterated": {
+          "name": "qwen4-35b-a3b-obliterated",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.046025,
+            "output": 0.23016,
+            "cache_read": 0.009205,
+            "cache_write": 0
+          }
+        },
+        "qwen4-35b-a3b-uncensored": {
+          "name": "qwen4-35b-a3b-uncensored",
+          "limit": {
+            "context": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.085968,
+            "output": 0.515808,
+            "cache_read": 0.0042984,
+            "cache_write": 0
+          }
+        },
+        "qwen4-max": {
+          "name": "qwen4-max",
+          "limit": {
+            "context": 1000000,
+            "output": 262144
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.48,
+            "output": 1.44,
+            "cache_read": 0.024,
+            "cache_write": 0.6
+          }
+        },
+        "subq-savant-1.4": {
+          "name": "subq-savant-1.4",
+          "limit": {
+            "context": 4194304,
+            "output": 4194304
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cache_read": 0,
+            "cache_write": 0
+          }
+        },
+        "swe-2.1": {
+          "name": "swe-2.1",
+          "limit": {
+            "context": 1048576,
+            "output": 64000
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": false
+            }
+          },
+          "cost": {
+            "input": 0.001,
+            "output": 0.01,
+            "cache_read": 0.00001,
+            "cache_write": 0.001
+          }
+        }
+      }
+    },
+    "kenari": {
+      "models": {
+        "beam-1-0-contributor:free": {
+          "name": "Beam 1.0 Contributor (Free) (free)",
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          }
+        },
+        "deepseek-v4-1-flash-abliterated": {
+          "name": "DeepSeek V4.1 Flash Abliterated",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "high",
+                "max"
+              ],
+              "toggle": true
+            }
+          },
+          "cost": {
+            "input": 0.3,
+            "output": 1.2,
+            "cache_read": 0.03
+          }
+        },
+        "laguna-xs-2-1:free": {
+          "name": "Laguna XS 2.1 (Free) (free)",
+          "limit": {
+            "context": 262144,
+            "output": 16384
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "toggle": true
+            }
+          },
+          "cost": {
+            "input": 0.06,
+            "output": 0.12
+          }
+        },
+        "lfm-3-1-7b:free": {
+          "name": "LFM3 1.7B (Free) (free)",
+          "limit": {
+            "context": 262144,
+            "output": 8192
+          },
+          "capabilities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": true
+            }
+          }
+        },
+        "nemotron-3-5-super-vl:free": {
+          "name": "Nemotron 3.5 Super VL (Free) (free)",
+          "limit": {
+            "context": 1000000,
+            "output": 8192
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ],
+            "tools": true,
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "toggle": true
+            }
+          },
+          "cost": {
+            "input": 0.204,
+            "output": 0.51,
+            "cache_read": 0.041
+          }
+        }
+      }
     }
   }
 }
