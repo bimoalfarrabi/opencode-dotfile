@@ -19,3 +19,7 @@ open-design/
 
 # Backup yang dibuat script sync/render (jangan di-commit)
 config/opencode.json.template.bak.*
+# Ghidra binary (large, per-host)
+tools/
+ghidra_*.zip
+ghidra_*_PUBLIC/
