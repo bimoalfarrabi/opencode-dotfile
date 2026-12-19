@@ -149,24 +149,27 @@ function resolveBin(name) {
   } catch {}
   return "";
 }
-function resolveBunx() {
+// Bruno MCP: use npx from lerd-managed Node 24, NOT bunx
+// User intentionally doesn't install bun (node managed by lerd/mise).
+// npx -y @usebruno/mcp works with Node >= 18, more portable than bunx.
+// Fallback: if npx not found, disable bruno.
+function resolveNpx() {
   const candidates = [
-    join(HOME, ".bun", "bin", "bunx"),
-    join(HOME, ".bun", "bin", "bun"),
-    join(HOME, ".local", "share", "mise", "shims", "bunx"),
-    join(HOME, ".local", "share", "mise", "shims", "bun"),
-    join(HOME, ".local", "bin", "bunx"),
+    join(HOME, ".local", "share", "lerd", "bin", "npx"),
+    join(HOME, ".local", "share", "mise", "shims", "npx"),
   ];
   for (const c of candidates) if (existsSync(c)) return c;
+  try {
+    // if npx on PATH
+    execFileSync("sh", ["-c", "command -v npx >/dev/null 2>&1"], {stdio:"ignore"});
+    return "npx";
+  } catch {}
   return "";
 }
 const CODEGRAPH_BIN = process.env.CODEGRAPH_BIN || resolveBin("codegraph");
 const LERD_BIN = process.env.LERD_BIN || resolveBin("lerd");
 const RUST_ANYTHING_BIN = process.env.RUST_ANYTHING_BIN || resolveBin("rust-anything");
-const BRUNO_MCP_BIN = process.env.BRUNO_MCP_BIN || resolveBunx();
-// Bruno MCP via bunx (more reliable than npx in systemd minimal PATH, avoids mise shim NotFound)
-// Fallback to npx -y @usebruno/mcp if bunx not available is handled via template using NODE_BIN
-// We'll render bruno as bunx
+const BRUNO_MCP_BIN = process.env.BRUNO_MCP_BIN || resolveNpx();
 
 // web-search MCP: a local checkout. Default to <repo>/mcp-servers/web-search-mcp,
 // falling back to ~/mcp-servers/web-search-mcp when the repo copy is absent (a
