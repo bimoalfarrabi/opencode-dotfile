@@ -122,17 +122,17 @@ if command -v zsh >/dev/null 2>&1; then
   ZSH_BIN="$(command -v zsh)"
   CURRENT_SHELL="$(getent passwd "$USER" 2>/dev/null | cut -d: -f7 || echo "$SHELL")"
   if [ "$CURRENT_SHELL" != "$ZSH_BIN" ]; then
-    if chsh -s "$ZSH_BIN" 2>/dev/null; then
+    # chsh puede pedir password y colgar — usar no-TTY + timeout, fallback a manual
+    set +e
+    if timeout 3 chsh -s "$ZSH_BIN" </dev/null >/dev/null 2>&1; then
       log "  default shell -> $ZSH_BIN (via chsh)"
+    elif sudo -n chsh -s "$ZSH_BIN" "$USER" </dev/null >/dev/null 2>&1; then
+      log "  default shell -> $ZSH_BIN (via sudo chsh)"
     else
-      # coba sudo chsh non-interaktif (beberapa setup WSL butuh ini)
-      if sudo -n chsh -s "$ZSH_BIN" "$USER" >/dev/null 2>&1; then
-        log "  default shell -> $ZSH_BIN (via sudo chsh)"
-      else
-        warn "  chsh butuh password/TTY — jalankan manual sekali: chsh -s $ZSH_BIN"
-        warn "  (akan coba fallback exec zsh dari ~/.bashrc)"
-      fi
+      warn "  chsh butuh password/TTY atau timeout — jalankan manual sekali: chsh -s $ZSH_BIN"
+      warn "  (fallback exec zsh dari ~/.bashrc akan dipakai)"
     fi
+    set -e
   else
     log "  default shell sudah zsh ($ZSH_BIN)"
   fi
