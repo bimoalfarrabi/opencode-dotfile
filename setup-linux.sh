@@ -678,6 +678,64 @@ open_design() {
   fi
 }
 
+# --- rust-anything (CLI per-host) ------------------------------------------
+# Binary not publicly released yet, check lerd/bin or cargo bin. Auto-disable if missing.
+RUST_ANYTHING_VERSION="${RUST_ANYTHING_VERSION:-latest}"
+rust_anything_install() {
+  if command -v rust-anything >/dev/null 2>&1 || [ -x "$HOME/.local/share/lerd/bin/rust-anything" ] || [ -x "$HOME/.cargo/bin/rust-anything" ]; then
+    log "rust-anything already installed: $("${HOME}/.local/share/lerd/bin/rust-anything" --version 2>/dev/null || rust-anything --version 2>/dev/null || echo '?')"
+    return 0
+  fi
+  # Try cargo install if cargo exists and crate is public
+  if command -v cargo >/dev/null 2>&1; then
+    log "Attempting cargo install rust-anything..."
+    if cargo install rust-anything --locked 2>/dev/null; then
+      log "rust-anything installed via cargo"
+      mkdir -p "$HOME/.local/share/lerd/bin"
+      [ -x "$HOME/.cargo/bin/rust-anything" ] && ln -sf "$HOME/.cargo/bin/rust-anything" "$HOME/.local/share/lerd/bin/rust-anything"
+      return 0
+    fi
+  fi
+  warn "rust-anything not found — binary per-host, install manually: see README | Di luar repo | rust-anything"
+  warn "  MCP will be disabled (enabled=false) until binary exists"
+  return 0
+}
+
+# --- web-search MCP (local checkout) ----------------------------------------
+web_search_install() {
+  local dir="$HOME/mcp-servers/web-search-mcp"
+  if [ -d "$REPO/mcp-servers/web-search-mcp" ]; then
+    dir="$REPO/mcp-servers/web-search-mcp"
+  fi
+  if [ -f "$dir/dist/index.js" ]; then
+    log "web-search already built: $dir/dist/index.js"
+    return 0
+  fi
+  if [ -d "$dir" ]; then
+    log "Building web-search MCP in $dir..."
+    local CLEAN_PATH
+    CLEAN_PATH="$(echo "$PATH" | tr ':' '\n' | grep -v '^/mnt/c' | tr '\n' ':' )"
+    local PNPM_BIN NODE_BIN
+    if command -v mise >/dev/null 2>&1; then
+      PNPM_BIN="mise exec -- pnpm"
+      NODE_BIN="mise exec -- node"
+    else
+      PNPM_BIN="$(PATH="$CLEAN_PATH" command -v pnpm)"
+      NODE_BIN="$(PATH="$CLEAN_PATH" command -v node)"
+    fi
+    (cd "$dir" && PATH="$CLEAN_PATH:$PATH" $PNPM_BIN install && PATH="$CLEAN_PATH:$PATH" $PNPM_BIN run build) || warn "web-search build failed in $dir"
+    if [ -f "$dir/dist/index.js" ]; then
+      log "web-search built: $dir/dist/index.js"
+    else
+      warn "web-search dist still missing after build"
+    fi
+    return 0
+  fi
+  warn "web-search checkout not found (expected $dir or $REPO/mcp-servers/web-search-mcp) — MCP disabled sampai checkout ada"
+  warn "  clone: set WEB_SEARCH_MCP_DIR lalu npm install && npm run build (lihat README)"
+  return 0
+}
+
 # --- run ---------------------------------------------------------------------
 case "$MODE" in
   prereqs) prereqs;;
@@ -698,6 +756,8 @@ case "$MODE" in
     lazygit_install
     jq_install
     zlib_install
+    rust_anything_install
+    web_search_install
     render
     open_design
     secrets || true
