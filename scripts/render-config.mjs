@@ -75,8 +75,21 @@ function resolveNodeBin() {
 }
 
 const NODE_BIN = process.env.NODE_BIN || resolveNodeBin();
-const REA_MCP_BIN = process.env.REA_MCP_BIN
-  || join(HOME, ".local", "bin", process.platform === "win32" ? "rea-mcp.cmd" : "rea-mcp");
+// REA MCP: prefer global `rea` binary (npm -g rea-agents) so that `rea doctor --client opencode`
+// considers the registration owned (foreign ownership check looks for CLI script path).
+// Fallback to wrapper rea-mcp (manages Node 24) which works but reports foreign in doctor.
+function resolveReaMcpBin() {
+  const candidates = [
+    join(HOME, ".local", "share", "lerd", "node-global", "bin", "rea"),
+    join(HOME, ".local", "share", "mise", "shims", "rea"),
+    join(HOME, ".local", "bin", "rea-mcp"),
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  return join(HOME, ".local", "bin", process.platform === "win32" ? "rea-mcp.cmd" : "rea-mcp");
+}
+const REA_MCP_BIN = process.env.REA_MCP_BIN || resolveReaMcpBin();
 
 // open-design location: default to <repo>/open-design; override via env OPEN_DESIGN_DIR
 const OPEN_DESIGN_DIR = process.env.OPEN_DESIGN_DIR
@@ -123,7 +136,28 @@ function detectVersionedDir(parents, prefix) {
 const REA_GHIDRA_DIR = process.env.REA_GHIDRA_DIR
   || detectVersionedDir([join(HOME, "tools"), HOME], "ghidra_");
 
+// Prefer mise-managed JDKs 25 -> 21 -> temurin/sdKman
+function detectMiseJava() {
+  const candidates = [
+    join(HOME, ".local", "share", "mise", "installs", "java", "25"),
+    join(HOME, ".local", "share", "mise", "installs", "java", "25.0.5.1+2.0.LTS"),
+    join(HOME, ".local", "share", "mise", "installs", "java", "25.0"),
+    join(HOME, ".local", "share", "mise", "installs", "java", "21"),
+    join(HOME, ".local", "share", "mise", "installs", "java", "latest"),
+  ];
+  for (const c of candidates) {
+    if (existsSync(join(c, "bin", "java"))) return c;
+    // also try real path if symlink
+    try {
+      const real = require("node:fs").realpathSync(c);
+      if (existsSync(join(real, "bin", "java"))) return real;
+    } catch {}
+  }
+  return "";
+}
+
 const REA_JAVA_HOME = process.env.REA_JAVA_HOME
+  || detectMiseJava()
   || detectVersionedDir([join(HOME, ".jdks"), join(HOME, ".sdkman", "candidates", "java")], "temurin-")
   || detectVersionedDir([join(HOME, ".sdkman", "candidates", "java")], "");
 
