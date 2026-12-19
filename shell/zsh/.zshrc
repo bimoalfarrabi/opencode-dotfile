@@ -194,8 +194,8 @@ export PATH="/home/viasco/.local/share/lerd/bin:$PATH"
 
 # ---- Discord IPC bridge (WSL -> Windows) ----
 # Jaga bridge npiperelay/socat tetap hidup: mulai sekali kalau belum jalan.
-if ! pgrep -f "discord-ipc-bridge" > /dev/null; then
-  ~/scripts/discord-ipc-bridge.sh &
+if [ -x "$HOME/scripts/discord-ipc-bridge.sh" ] && ! pgrep -f "discord-ipc-bridge" > /dev/null; then
+  "$HOME/scripts/discord-ipc-bridge.sh" &>/dev/null &
 fi
 
 # ---- zoxide (smart cd) ----

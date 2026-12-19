@@ -113,5 +113,53 @@ if command -v systemctl >/dev/null 2>&1 && systemctl --user is-system-running >/
   systemctl --user restart xdg-desktop-portal.service xdg-desktop-portal-gtk.service 2>/dev/null || warn "  restart portal gagal — restart WSL sekali agar portal memakai BROWSER baru."
 fi
 
+# --- 5. set default shell ke zsh -------------------------------------------
+# Coba chsh (butuh password di WSL), kalau gagal kasih instruksi manual.
+# Untuk container/CI tanpa TTY, tambah exec fallback di ~/.bashrc supaya
+# shell interaktif otomatis masuk zsh.
+log "Mengatur default shell..."
+if command -v zsh >/dev/null 2>&1; then
+  ZSH_BIN="$(command -v zsh)"
+  CURRENT_SHELL="$(getent passwd "$USER" 2>/dev/null | cut -d: -f7 || echo "$SHELL")"
+  if [ "$CURRENT_SHELL" != "$ZSH_BIN" ]; then
+    if chsh -s "$ZSH_BIN" 2>/dev/null; then
+      log "  default shell -> $ZSH_BIN (via chsh)"
+    else
+      # coba sudo chsh non-interaktif (beberapa setup WSL butuh ini)
+      if sudo -n chsh -s "$ZSH_BIN" "$USER" >/dev/null 2>&1; then
+        log "  default shell -> $ZSH_BIN (via sudo chsh)"
+      else
+        warn "  chsh butuh password/TTY — jalankan manual sekali: chsh -s $ZSH_BIN"
+        warn "  (akan coba fallback exec zsh dari ~/.bashrc)"
+      fi
+    fi
+  else
+    log "  default shell sudah zsh ($ZSH_BIN)"
+  fi
+
+  # fallback: exec zsh di .bashrc untuk shell interaktif (container, VS Code, dll)
+  # guard: jangan loop kalau sudah di zsh, dan hanya untuk interactive shell
+  if ! grep -q 'exec.*zsh.*interactive\|auto-exec zsh' "$HOME/.bashrc" 2>/dev/null; then
+    cat >> "$HOME/.bashrc" <<'BRC'
+
+# --- auto-exec zsh if interactive (fallback when chsh can't set default) ---
+# Ditambahkan oleh opencode-dotfile/shell/setup-zsh.sh agar terminal langsung zsh
+# walaupun /etc/passwd masih /bin/bash (container / chsh gagal). Hapus blok ini
+# kalau sudah `chsh -s $(which zsh)` berhasil.
+if [ -t 1 ] && [ -z "$ZSH_VERSION" ] && [ -z "$BASH_EXEC_ZSH_GUARD" ] && command -v zsh >/dev/null 2>&1; then
+  if [ -f "$HOME/.config/zsh/.zshrc" ] || [ -f "$HOME/.zshrc" ]; then
+    export BASH_EXEC_ZSH_GUARD=1
+    exec zsh -l
+  fi
+fi
+BRC
+    log "  fallback exec zsh ditambahkan ke ~/.bashrc (interaktif -> zsh)"
+  else
+    log "  fallback exec zsh di ~/.bashrc sudah ada"
+  fi
+else
+  warn "zsh binary tidak ditemukan — install dulu: sudo apt install zsh"
+fi
+
 log "Selesai. Buka zsh baru (atau: source ~/.zshrc)."
 warn "Jika username bukan /home/viasco, sesuaikan path di $ZSHDIR/.zshrc (bagian PATH, bun, lerd)."
