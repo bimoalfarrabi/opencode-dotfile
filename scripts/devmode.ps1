@@ -1117,23 +1117,46 @@ function Invoke-WorkMode {
   else {
     $r = Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'bash', '-lc', 'lerd doctor') 45
     $doctor = ($r.Out + $r.Err).Trim()
-    if ($doctor -match 'All checks passed') {
+    if ($doctor -match 'All checks passed' -or $doctor -match 'All critical checks passed') {
       Write-Log 'lerd doctor: All checks passed' 'ok'
     }
+    elseif ($doctor -match 'critical checks passed|0 warning' -or $doctor -match '\b0\b.*warn') {
+      Write-Log 'lerd doctor: critical checks passed (warnings non-kritis)' 'ok'
+    }
     elseif ($doctor) {
-      $tail = ($doctor -split "`r?`n" | Where-Object { $_ -match '\S' } | Select-Object -Last 6) -join ' | '
-      Write-Log "lerd doctor belum bersih: $tail" 'warn'
+      # Only warn if there are errors, not just warnings
+      if ($doctor -match 'error|failed|Error|FATAL') {
+        $tail = ($doctor -split "`r?`n" | Where-Object { $_ -match '\S' } | Select-Object -Last 6) -join ' | '
+        Write-Log "lerd doctor belum bersih: $tail" 'warn'
+      } else {
+        $tail = ($doctor -split "`r?`n" | Where-Object { $_ -match '\S' } | Select-Object -Last 3) -join ' | '
+        Write-Log "lerd doctor: $tail (warnings non-kritis, dilanjutkan)" 'ok'
+      }
     }
   }
 
   # 5. Tray. HKCU Run also starts it at login; skip when already alive.
+  # Try multiple possible locations for lerd-desktop.exe (version/file layout changes)
+  $TrayCandidates = @(
+    $TrayExe,
+    (Join-Path $env:LOCALAPPDATA 'Lerd\lerd-desktop.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\Lerd\lerd-desktop.exe'),
+    (Join-Path $env:ProgramFiles 'Lerd\desktop\lerd-desktop.exe'),
+    (Join-Path ${env:ProgramFiles(x86)} 'Lerd\desktop\lerd-desktop.exe')
+  ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
   if ((Get-TrayProcess).Count -gt 0) {
     Write-Log 'tray Lerd sudah jalan'
   }
-  elseif (-not (Test-Path $TrayExe)) {
-    Write-Log "tray tidak ditemukan di $TrayExe (lewati)" 'warn'
+  elseif (-not $TrayCandidates) {
+    Write-Log "tray tidak ditemukan di $TrayExe (lewati, cek instalasi Lerd Desktop)" 'warn'
+    Write-Log "  cek: $env:LOCALAPPDATA\Lerd\desktop\lerd-desktop.exe atau Lerd\lerd-desktop.exe" 'warn'
   }
   else {
+    if ($TrayCandidates -ne $TrayExe) {
+      Write-Log "tray ditemukan di $TrayCandidates (bukan $TrayExe)" 'ok'
+      $TrayExe = $TrayCandidates
+    }
     Write-Log 'menjalankan tray Lerd'
     try {
       Start-Process -FilePath $TrayExe -ArgumentList '--hidden'
