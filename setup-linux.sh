@@ -737,15 +737,32 @@ rust_anything_install() {
 }
 
 # --- web-search MCP (local checkout) ----------------------------------------
+# Uses mrkrsl/web-search-mcp v0.3.x (MIT) — web search with Playwright + full content extraction
+# Auto-clones to ~/mcp-servers/web-search-mcp if missing, then builds.
+WEB_SEARCH_VERSION="${WEB_SEARCH_VERSION:-0.3.2}"
+
 web_search_install() {
   local dir="$HOME/mcp-servers/web-search-mcp"
   if [ -d "$REPO/mcp-servers/web-search-mcp" ]; then
     dir="$REPO/mcp-servers/web-search-mcp"
   fi
+
   if [ -f "$dir/dist/index.js" ]; then
     log "web-search already built: $dir/dist/index.js"
     return 0
   fi
+
+  if [ ! -d "$dir" ]; then
+    log "Cloning web-search-mcp (mrkrsl/web-search-mcp v${WEB_SEARCH_VERSION}) to $dir..."
+    mkdir -p "$(dirname "$dir")"
+    if ! git clone --depth 1 https://github.com/mrkrsl/web-search-mcp.git "$dir" 2>/dev/null; then
+      warn "web-search: git clone failed (https://github.com/mrkrsl/web-search-mcp)"
+      warn "  MCP disabled sampai checkout ada"
+      return 0
+    fi
+    log "  cloned to $dir"
+  fi
+
   if [ -d "$dir" ]; then
     log "Building web-search MCP in $dir..."
     local CLEAN_PATH
@@ -761,13 +778,18 @@ web_search_install() {
     (cd "$dir" && PATH="$CLEAN_PATH:$PATH" $PNPM_BIN install && PATH="$CLEAN_PATH:$PATH" $PNPM_BIN run build) || warn "web-search build failed in $dir"
     if [ -f "$dir/dist/index.js" ]; then
       log "web-search built: $dir/dist/index.js"
+      # also need playwright browsers for full functionality
+      if command -v npx >/dev/null 2>&1; then
+        log "  Installing Playwright browsers (chromium) for web-search..."
+        (cd "$dir" && PATH="$CLEAN_PATH:$PATH" npx playwright install chromium --with-deps 2>&1 | tail -5) || warn "  playwright install failed — web-search will still work but without browser"
+      fi
     else
       warn "web-search dist still missing after build"
     fi
     return 0
   fi
-  warn "web-search checkout not found (expected $dir or $REPO/mcp-servers/web-search-mcp) — MCP disabled sampai checkout ada"
-  warn "  clone: set WEB_SEARCH_MCP_DIR lalu npm install && npm run build (lihat README)"
+
+  warn "web-search checkout not found — MCP disabled"
   return 0
 }
 
