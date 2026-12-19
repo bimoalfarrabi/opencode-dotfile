@@ -272,9 +272,33 @@ if (!LERD_BIN) _r = disableIfEmpty(_r, "lerd");
 if (!RUST_ANYTHING_BIN) _r = disableIfEmpty(_r, "rust-anything");
 if (!BRUNO_MCP_BIN) _r = disableIfEmpty(_r, "bruno");
 if (!existsSync(join(WEB_SEARCH_MCP_DIR, "dist", "index.js"))) _r = disableIfEmpty(_r, "web-search");
-const rendered = _r;
+let rendered = _r;
 
 // Validate final JSON is well-formed (template is JSON with {{}} tokens only)
+let _parsed;
+try {
+  _parsed = JSON.parse(rendered);
+} catch (e) {
+  throw e;
+}
+// Fixup REA 7.2: empty GHIDRA_INSTALL_DIR / JAVA_HOME ("") is invalid — must be absolute or omitted.
+// If both not set, REA works without Ghidra (core tools still work). So drop empty keys.
+if (_parsed?.mcp?.rea?.environment) {
+  const env = _parsed.mcp.rea.environment;
+  // Remove empty string entries
+  for (const k of Object.keys(env)) {
+    const v = env[k];
+    if (v === "" || v == null) {
+      delete env[k];
+    }
+  }
+  // If no env keys left, remove environment object entirely
+  if (Object.keys(env).length === 0) {
+    delete _parsed.mcp.rea.environment;
+  }
+  // Re-serialize with fixup
+  rendered = JSON.stringify(_parsed, null, 2);
+}
 JSON.parse(rendered);
 
 mkdirSync(CONFIG_DIR, { recursive: true });
