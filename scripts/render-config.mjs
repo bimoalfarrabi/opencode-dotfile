@@ -294,7 +294,24 @@ const rendered0 = template
   .replaceAll("{{BRUNO_MCP_BIN}}", escapeJsonPath(BRUNO_MCP_BIN));
 // No binary / Windows app resolved: disable server instead of spawning invalid command (prevents failed status).
 function disableIfEmpty(rendered, key) {
-  return rendered.replace(new RegExp(`("${key}": \\{[\\s\\S]*?"enabled":) true`), "$1 false");
+  let out = rendered.replace(new RegExp(`("${key}": \\{[\\s\\S]*?"enabled":) true`), "$1 false");
+  // Fix ["", "mcp"] -> ["key", "mcp"] to avoid ChildProcess.spawn("") => Unknown: ChildProcess.spawn ( mcp)
+  const marker = '"' + key + '": {';
+  const idx = out.indexOf(marker);
+  if (idx !== -1) {
+    const cmdIdx = out.indexOf('"command": [', idx);
+    if (cmdIdx !== -1 && cmdIdx - idx < 600) {
+      const endIdx = out.indexOf(']', cmdIdx);
+      if (endIdx !== -1) {
+        const cmdBlock = out.slice(cmdIdx, endIdx + 1);
+        if (cmdBlock.includes('""')) {
+          const fixed = cmdBlock.replace('""', '"' + key + '"');
+          out = out.slice(0, cmdIdx) + fixed + out.slice(endIdx + 1);
+        }
+      }
+    }
+  }
+  return out;
 }
 let _r = rendered0;
 if (!COMPASS_MCP_BIN) _r = disableIfEmpty(_r, "compass");
