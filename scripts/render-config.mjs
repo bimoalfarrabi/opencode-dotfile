@@ -138,13 +138,32 @@ function resolveBin(name) {
   for (const c of candidates) {
     if (existsSync(c)) return c;
   }
-  // fall back to bare name (let OS PATH decide)
-  return name;
+  try {
+    if (process.platform === "win32") {
+      execFileSync("where", [name], { stdio: "ignore" });
+      return name;
+    } else {
+      execFileSync("sh", ["-c", `command -v ${name} >/dev/null 2>&1`], { stdio: "ignore" });
+      return name;
+    }
+  } catch {}
+  return "";
+}
+function resolveBunx() {
+  const candidates = [
+    join(HOME, ".bun", "bin", "bunx"),
+    join(HOME, ".bun", "bin", "bun"),
+    join(HOME, ".local", "share", "mise", "shims", "bunx"),
+    join(HOME, ".local", "share", "mise", "shims", "bun"),
+    join(HOME, ".local", "bin", "bunx"),
+  ];
+  for (const c of candidates) if (existsSync(c)) return c;
+  return "";
 }
 const CODEGRAPH_BIN = process.env.CODEGRAPH_BIN || resolveBin("codegraph");
 const LERD_BIN = process.env.LERD_BIN || resolveBin("lerd");
 const RUST_ANYTHING_BIN = process.env.RUST_ANYTHING_BIN || resolveBin("rust-anything");
-const BRUNO_MCP_BIN = process.env.BRUNO_MCP_BIN || join(HOME, ".bun", "bin", "bunx");
+const BRUNO_MCP_BIN = process.env.BRUNO_MCP_BIN || resolveBunx();
 // Bruno MCP via bunx (more reliable than npx in systemd minimal PATH, avoids mise shim NotFound)
 // Fallback to npx -y @usebruno/mcp if bunx not available is handled via template using NODE_BIN
 // We'll render bruno as bunx
@@ -236,21 +255,21 @@ const rendered0 = template
   .replaceAll("{{LERD_BIN}}", escapeJsonPath(LERD_BIN))
   .replaceAll("{{RUST_ANYTHING_BIN}}", escapeJsonPath(RUST_ANYTHING_BIN))
   .replaceAll("{{BRUNO_MCP_BIN}}", escapeJsonPath(BRUNO_MCP_BIN));
-// No Windows app resolved (not WSL, or the app is not installed): render the
-// server disabled rather than with an empty command that fails to spawn.
-// Scoped to each block — the first "enabled": true after it is its own.
-const rendered1 = COMPASS_MCP_BIN
-  ? rendered0
-  : rendered0.replace(/("compass": \{[\s\S]*?"enabled":) true/, "$1 false");
-const rendered3 = FILMCRAFT_MCP_BIN
-  ? rendered1
-  : rendered1.replace(/("filmcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
-const rendered4 = PDFCRAFT_MCP_BIN
-  ? rendered3
-  : rendered3.replace(/("pdfcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
-const rendered = SOUNDCRAFT_MCP_BIN
-  ? rendered4
-  : rendered4.replace(/("soundcraft": \{[\s\S]*?"enabled":) true/, "$1 false");
+// No binary / Windows app resolved: disable server instead of spawning invalid command (prevents failed status).
+function disableIfEmpty(rendered, key) {
+  return rendered.replace(new RegExp(`("${key}": \\{[\\s\\S]*?"enabled":) true`), "$1 false");
+}
+let _r = rendered0;
+if (!COMPASS_MCP_BIN) _r = disableIfEmpty(_r, "compass");
+if (!FILMCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "filmcraft");
+if (!PDFCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "pdfcraft");
+if (!SOUNDCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "soundcraft");
+if (!CODEGRAPH_BIN) _r = disableIfEmpty(_r, "codegraph");
+if (!LERD_BIN) _r = disableIfEmpty(_r, "lerd");
+if (!RUST_ANYTHING_BIN) _r = disableIfEmpty(_r, "rust-anything");
+if (!BRUNO_MCP_BIN) _r = disableIfEmpty(_r, "bruno");
+if (!existsSync(join(WEB_SEARCH_MCP_DIR, "dist", "index.js"))) _r = disableIfEmpty(_r, "web-search");
+const rendered = _r;
 
 // Validate final JSON is well-formed (template is JSON with {{}} tokens only)
 JSON.parse(rendered);
