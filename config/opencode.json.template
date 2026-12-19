@@ -128,7 +128,7 @@
         "{{NODE_BIN}}",
         "{{WEB_SEARCH_MCP_DIR}}/dist/index.js"
       ],
-      "enabled": true
+      "enabled": false
     },
     "bruno": {
       "type": "local",
