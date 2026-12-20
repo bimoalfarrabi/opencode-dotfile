@@ -1008,7 +1008,6 @@ function Invoke-GameMode {
   # a registry write, so it is safe (and previewed) in a dry run too.
   Set-GpuPreference $Launch
 
-  } # end if IncludeTray
 
   # Everything past this point changes the machine. A dry run stops here so it
   # leaves no state behind and does not touch the power plan or launch a game.
