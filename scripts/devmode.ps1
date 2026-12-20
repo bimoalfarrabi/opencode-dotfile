@@ -49,8 +49,7 @@ param(
   # Do not show the Windows toast.
   [switch]$NoToast,
 
-  # Work mode opt-in flags (default no WSM)
-  [Alias('wsm','WSM')]
+  # Work mode opt-in flags (default no WSM, WSM rare)
   [switch]$WithWSM,
   [switch]$NoLerd,
   [switch]$NoTray,
@@ -58,6 +57,8 @@ param(
   [switch]$NoPowerPlan,
   [switch]$NoVisualFX,
   [string]$Only,
+
+
 
 
   # URI or path opened after game mode is applied, e.g. steam://rungameid/730.
@@ -1057,7 +1058,7 @@ function Invoke-GameMode {
 function Invoke-WorkMode {
   param(
     $State,
-    [Alias('wsm','WSM')]
+    [Alias('wsm')]
     [switch]$WithWSM,
     [switch]$NoLerd,
     [switch]$NoTray,
@@ -1584,7 +1585,7 @@ $state = Read-State
 
 switch ($Mode) {
   'game' { Invoke-GameMode $state }
-  'work' { Invoke-WorkMode $state }
+  'work' { Invoke-WorkMode $state -WithWSM:$WithWSM -NoLerd:$NoLerd -NoTray:$NoTray -NoOpencode:$NoOpencode -NoPowerPlan:$NoPowerPlan -NoVisualFX:$NoVisualFX -Only $Only }
   'status' { Invoke-Status $state }
   'tune-wsl' { Invoke-TuneWsl }
   'defender' { Invoke-Defender }
@@ -1603,7 +1604,7 @@ switch ($Mode) {
       Write-Log "mode belum tercatat, mendeteksi dari VM: $next"
     }
     Write-Log "toggle -> $next"
-    if ($next -eq 'game') { Invoke-GameMode $state } else { Invoke-WorkMode $state }
+    if ($next -eq 'game') { Invoke-GameMode $state } else { Invoke-WorkMode $state -WithWSM:$WithWSM -NoLerd:$NoLerd -NoTray:$NoTray -NoOpencode:$NoOpencode -NoPowerPlan:$NoPowerPlan -NoVisualFX:$NoVisualFX -Only $Only }
   }
 }
 
