@@ -50,10 +50,8 @@ param(
   [switch]$NoToast,
 
   # Work mode opt-in flags (default no WSM)
-  [Alias('wsm')]
+  [Alias('wsm','WSM')]
   [switch]$WithWSM,
-  [Alias('WithWSM')]
-  [switch]$WSM,
   [switch]$NoLerd,
   [switch]$NoTray,
   [switch]$NoOpencode,
@@ -1059,7 +1057,7 @@ function Invoke-GameMode {
 function Invoke-WorkMode {
   param(
     $State,
-    [Alias('wsm')]
+    [Alias('wsm','WSM')]
     [switch]$WithWSM,
     [switch]$NoLerd,
     [switch]$NoTray,
@@ -1081,7 +1079,7 @@ function Invoke-WorkMode {
   Save-State $State
 
   # --- Work mode opt-in flags (default no WSM) ---
-  $IncludeWSM = $WithWSM -or $WSM
+  $IncludeWSM = $WithWSM
   $IncludeLerd = -not $NoLerd -and (-not $Only -or $Only -match 'lerd')
   $IncludeTray = -not $NoTray -and (-not $Only -or $Only -match 'tray')
   $IncludeOpencode = -not $NoOpencode -and (-not $Only -or $Only -match 'opencode|rune|bridge')
