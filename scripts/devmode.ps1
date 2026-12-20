@@ -49,6 +49,19 @@ param(
   # Do not show the Windows toast.
   [switch]$NoToast,
 
+  # Work mode opt-in flags (default no WSM)
+  [Alias('wsm')]
+  [switch]$WithWSM,
+  [Alias('WithWSM')]
+  [switch]$WSM,
+  [switch]$NoLerd,
+  [switch]$NoTray,
+  [switch]$NoOpencode,
+  [switch]$NoPowerPlan,
+  [switch]$NoVisualFX,
+  [string]$Only,
+
+
   # URI or path opened after game mode is applied, e.g. steam://rungameid/730.
   # When this is a path to an .exe, its GPU preference is set to the discrete
   # GPU first (see Set-GpuPreference), which matters on hybrid laptops.
@@ -596,7 +609,7 @@ function Invoke-WsmApi {
 
   try {
     $resp = Invoke-WebRequest -Uri "$WsmApi$Path" -Method $Method -TimeoutSec $TimeoutSec `
-      -UseBasicParsing -ErrorAction Stop
+      -UseBasicParsing -ProgressAction SilentlyContinue -ErrorAction Stop
     return ($resp.Content | ConvertFrom-Json)
   }
   catch {
@@ -995,6 +1008,8 @@ function Invoke-GameMode {
   # a registry write, so it is safe (and previewed) in a dry run too.
   Set-GpuPreference $Launch
 
+  } # end if IncludeTray
+
   # Everything past this point changes the machine. A dry run stops here so it
   # leaves no state behind and does not touch the power plan or launch a game.
   if ($DryRun) {
@@ -1043,7 +1058,17 @@ function Invoke-GameMode {
 # --- mode: work --------------------------------------------------------------
 
 function Invoke-WorkMode {
-  param($State)
+  param(
+    $State,
+    [Alias('wsm')]
+    [switch]$WithWSM,
+    [switch]$NoLerd,
+    [switch]$NoTray,
+    [switch]$NoOpencode,
+    [switch]$NoPowerPlan,
+    [switch]$NoVisualFX,
+    [string]$Only
+  )
 
   $d = Resolve-Distro $State
   if (-not $d) { return }
@@ -1055,6 +1080,29 @@ function Invoke-WorkMode {
   $State.pending = $true
   $State.distro  = $d
   Save-State $State
+
+  # --- Work mode opt-in flags (default no WSM) ---
+  $IncludeWSM = $WithWSM -or $WSM
+  $IncludeLerd = -not $NoLerd -and (-not $Only -or $Only -match 'lerd')
+  $IncludeTray = -not $NoTray -and (-not $Only -or $Only -match 'tray')
+  $IncludeOpencode = -not $NoOpencode -and (-not $Only -or $Only -match 'opencode|rune|bridge')
+  $IncludePowerPlan = -not $NoPowerPlan -and (-not $Only -or $Only -match 'power|plan')
+  $IncludeVisualFX = -not $NoVisualFX -and (-not $Only -or $Only -match 'visual|fx')
+  function Test-ShouldRun { param($Name) 
+    switch ($Name) {
+      'wsm' { return $IncludeWSM }
+      'lerd' { return $IncludeLerd }
+      'tray' { return $IncludeTray }
+      'opencode' { return $IncludeOpencode }
+      'powerplan' { return $IncludePowerPlan }
+      'visualfx' { return $IncludeVisualFX }
+      default { return $true }
+    }
+  }
+  if (-not $IncludeWSM) {
+    Write-Log 'WSM dilewati (default off, pakai --wsm untuk nyalakan)' 'ok'
+  }
+
 
   # 1. Boot the distro. `true` is a no-op inside; the point is the boot.
   Write-Log "membangunkan $d (maks ${BootTimeoutSec}s)"
@@ -1102,6 +1150,9 @@ function Invoke-WorkMode {
   }
 
   # 3. Start Lerd. The CLI blocks until the stack is serving.
+  if (-not $IncludeLerd) {
+    Write-Log 'lerd start dilewati (--no-lerd atau --only)' 'ok'
+  } else {
   Write-Log 'lerd start'
   $r = Invoke-WithTimeout 'wsl.exe' @('-d', $d, '--', 'bash', '-lc', 'lerd start') ([math]::Max($BootTimeoutSec, 120))
   if ($r.TimedOut) {
@@ -1116,9 +1167,13 @@ function Invoke-WorkMode {
     Write-Log 'lerd start selesai' 'ok'
   }
 
+  } # end if IncludeLerd
+
   # 4. Self-check. A warning, not a failure: doctor also reports unrelated issues.
   #    Skipped with -Fast, which also skips the graceful stop in game mode.
-  if ($Fast) {
+  if (-not $IncludeLerd) {
+    Write-Log 'lerd doctor dilewati (--no-lerd)' 'ok'
+  } elseif ($Fast) {
     Write-Log 'lerd doctor dilewati (-Fast)'
   }
   else {
@@ -1143,6 +1198,9 @@ function Invoke-WorkMode {
   }
 
   # 5. Tray — Lerd v2+ uses `lerd.exe tray on/off`, not lerd-desktop.exe standalone.
+  if (-not $IncludeTray) {
+    Write-Log 'tray Lerd dilewati (--no-tray atau --only)' 'ok'
+  } else {
   # HKCU Run also starts it at login; skip when already alive.
   # lerd-desktop.exe is obsolete in newer Lerd versions (now subcommand of lerd.exe).
   $LerdBin = Join-Path $env:LOCALAPPDATA 'Lerd\bin\lerd.exe'
@@ -1201,13 +1259,18 @@ function Invoke-WorkMode {
     }
   }
 
+  } # end if IncludeTray
+
   # Everything past this point changes the machine.
   if ($DryRun) {
     Write-Log 'dry run: tray, power plan, efek visual, dan state tidak diubah' 'warn'
     return
   }
 
-  # 6. Restore the plan that was active before game mode. With no saved plan
+  # 6. Restore the plan that was active before game mode.
+  if (-not $IncludePowerPlan) {
+    Write-Log 'power plan restore dilewati (--no-powerplan)' 'ok'
+  } else { With no saved plan
   #    (work mode run on its own, never after a game mode) leave the current
   #    plan alone: forcing Balanced would be an unrequested change.
   if (-not $State.powerPlanWork) {
@@ -1217,7 +1280,12 @@ function Invoke-WorkMode {
     Write-Log "power plan dipulihkan ($($State.powerPlanWork))" 'ok'
   }
 
-  # 7. Visual effects back to the Windows default. The user asked for this
+  } # end if IncludePowerPlan
+
+  # 7. Visual effects back to the Windows default.
+  if (-not $IncludeVisualFX) {
+    Write-Log 'visual effects restore dilewati (--no-visualfx)' 'ok'
+  } else { The user asked for this
   #    explicitly rather than a saved-then-restored value, so a Custom setup is
   #    replaced here by design.
   if (Set-VisualFxSetting $FxLetWindowsChoose) {
@@ -1227,11 +1295,17 @@ function Invoke-WorkMode {
   # 8. WSM runtime. Game mode stopped it to give the RAM back; start it again.
   #    The API answers {ok} immediately and the guest only reports ready after
   #    booting, so this waits (measured 37 s) rather than trusting the response.
-  Start-WsmRuntime
+  if ($IncludeWSM) {
+    Start-WsmRuntime
+  } else {
+    Write-Log 'WSM dilewati (default off, pakai --wsm untuk nyalakan)' 'ok'
+  }
 
   $State.pending = $false
   $State.at      = (Get-Date).ToString('o')
   Save-State $State
+
+  } # end if IncludeVisualFX
 
   Show-Toast -Title 'Work mode' -Body 'WSL + Lerd aktif. Selamat bekerja.'
 }
