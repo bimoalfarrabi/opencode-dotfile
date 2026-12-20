@@ -14,10 +14,20 @@ if not defined DEVMODE_TARGET (
   exit /b 1
 )
 
+rem Convert GNU-style --flags to PowerShell -Flags for convenience
+set "ARGS=%*"
+set "ARGS=%ARGS:--wsm=-WithWSM%"
+set "ARGS=%ARGS:--no-lerd=-NoLerd%"
+set "ARGS=%ARGS:--no-tray=-NoTray%"
+set "ARGS=%ARGS:--no-opencode=-NoOpencode%"
+set "ARGS=%ARGS:--no-powerplan=-NoPowerPlan%"
+set "ARGS=%ARGS:--no-visualfx=-NoVisualFX%"
+set "ARGS=%ARGS:--only=-Only%"
+
 where pwsh >nul 2>nul
 if %errorlevel%==0 (
-  pwsh -NoProfile -ExecutionPolicy Bypass -File "%DEVMODE_TARGET%" %*
+  pwsh -NoProfile -ExecutionPolicy Bypass -File "%DEVMODE_TARGET%" %ARGS%
 ) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%DEVMODE_TARGET%" %*
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%DEVMODE_TARGET%" %ARGS%
 )
 exit /b %errorlevel%
