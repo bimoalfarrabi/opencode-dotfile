@@ -41,7 +41,37 @@ Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
 | `devmode game` | Matikan tray + `lerd stop` + hentikan VM WSL + hentikan runtime macOS WSM + power plan High Performance + efek visual best performance |
 | `devmode work` | Boot distro + `lerd start` + pulihkan tray + power plan sebelumnya + efek visual default Windows + nyalakan runtime WSM |
 | `devmode status` | Laporan baca-saja (mode terakhir, power plan, isi `.wslconfig`); tidak pernah boot WSL |
-| `devmode toggle` | Jalankan lawan mode terakhir (game ↔ work) |
+| `devmode toggle`
+
+### Work mode flags (baru, default ringan tanpa WSM)
+
+WSM (Windows Subsystem for macOS, QEMU 5.7GB warm) jarang dipakai, jadi default `devmode work` **tanpa WSM**. Fix flicker polling 127.0.0.1:17421 juga.
+
+```powershell
+devmode work                # default: WSL + Lerd + Tray + Opencode bridge + powerplan, tanpa WSM
+devmode work --wsm          # plus WSM macOS runtime
+devmode work -WithWSM       # sama, PowerShell style
+devmode work --no-tray      # tanpa tray
+devmode work --no-lerd      # tanpa lerd (hanya distro + powerplan/visualfx)
+devmode work --no-opencode  # tanpa opencode bridge 4096
+devmode work --no-powerplan --no-visualfx  # skip power & visual
+devmode work --only lerd,tray   # hanya lerd + tray
+devmode work --only opencode    # hanya opencode bridge (butuh distro sudah jalan)
+```
+
+Flags:
+- `--wsm`, `-WithWSM`, `-WSM`, `-wsm` : enable WSM runtime (opt-in, default off)
+- `--no-lerd`, `-NoLerd` : skip `lerd start` + `lerd doctor`
+- `--no-tray`, `-NoTray` : skip tray Lerd (`lerd.exe tray on`)
+- `--no-opencode`, `-NoOpencode` : skip opencode bridge check (Rune service tetap jalan via systemd)
+- `--no-powerplan`, `-NoPowerPlan` : skip restore power plan
+- `--no-visualfx`, `-NoVisualFX` : skip restore visual effects
+- `--only <list>`, `-Only <list>` : comma list, mis. `lerd,tray,opencode`. Hanya komponen itu yang jalan. `distro`/`systemd` selalu jalan sebagai prereq.
+
+Backward compat: `devmode work` lama tetap jalan, cuma tanpa WSM (user WSM jarang). Kalau butuh WSM, pakai `--wsm`.
+
+Flicker fix: `Invoke-WebRequest` ke 127.0.0.1:17421 sekarang pakai `-ProgressAction SilentlyContinue` biar tidak berkedip progress bar.
+ | Jalankan lawan mode terakhir (game ↔ work) |
 | `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
 | `devmode defender` | Stop Defender real-time memindai folder game (butuh PowerShell admin) |
 | `devmode wsm` | Laporan baca-saja runtime WSM: instalasi, wsmd, app terdaftar, setelan, SSH guest |
