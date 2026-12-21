@@ -71,7 +71,7 @@ Flags:
 
 Backward compat: `devmode work` lama tetap jalan, cuma tanpa WSM (user WSM jarang). Kalau butuh WSM, pakai `--wsm`.
 
-Flicker fix: `Invoke-WebRequest` ke 127.0.0.1:17421 sekarang pakai `-ProgressAction SilentlyContinue` biar tidak berkedip progress bar.
+Flicker fix: helper WSM menekan progress secara lokal via `$ProgressPreference` agar tidak berkedip dan tetap kompatibel PowerShell 5.1/7.
  | Jalankan lawan mode terakhir (game ↔ work) |
 | `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
 | `devmode defender` | Stop Defender real-time memindai folder game (butuh PowerShell admin) |
@@ -250,7 +250,7 @@ wsmd bukan Windows service dan tidak terdaftar di HKCU Run, sehingga ia bisa
 saja belum jalan saat devmode dipanggil. `Start-WsmService` menyalakannya
 dari `<WSM root>\bin\wsmd.exe` seperti `wsmlaunch --background`, lalu
 menunggu port-nya *listening*. Bila itu gagal, `game` hanya menghentikan QEMU
-yang kepemilikannya terverifikasi (path instalasi WSM + PID dari status API);
+yang kepemilikannya terverifikasi (path instalasi WSM + PID dari status API) ketika snapshot ownership berhasil dibuat sebelum health menjadi tidak tersedia;
 proses yang ambigu tidak dihentikan.
 
 Lokasi instalasi dibaca dari registry Uninstall dan tidak diasumsikan,

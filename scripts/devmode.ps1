@@ -596,8 +596,8 @@ function Get-WsmInstall {
   return [pscustomobject]@{ Root = $null; Version = $version }
 }
 
-# Working set qemu dalam MB. 0 berarti runtime tidak jalan, dan itu satu-satunya
-# sinyal "WSM off" yang tidak bergantung locale maupun status wsmd.
+# Working set seluruh proses QEMU dalam MB. Ini hanya observasi global;
+# keputusan kepemilikan WSM memakai Get-WsmQemuProcesses/Get-WsmOwnedQemuMB.
 function Get-WsmQemuProcesses {
   # Ownership for destructive actions needs both the runtime PID reported by
   # wsmd and an executable path inside the verified WSM install. A process
@@ -723,7 +723,25 @@ function Stop-WsmRuntime {
   else {
     Write-Log "wsmd tidak reachable; $($ownedBefore.Count) proses QEMU terverifikasi milik WSM dihentikan langsung" 'warn'
     foreach ($proc in $ownedBefore) {
-      try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop }
+      try {
+        $currentProc = Get-Process -Id $proc.Id -ErrorAction Stop
+        $sameIdentity = $false
+        try {
+          $sameIdentity = ($currentProc.ProcessName -eq $proc.ProcessName) -and ($currentProc.Path -eq $proc.Path) -and ($currentProc.StartTime -eq $proc.StartTime)
+        } catch { $sameIdentity = $false }
+        if (-not $sameIdentity) {
+          Write-Log "pid $($proc.Id) berubah setelah verifikasi snapshot; tidak dihentikan" 'error'
+          continue
+        }
+        # Prefer stopping through the originally verified process object/handle
+        # when PowerShell retained it; this binds the operation to that instance.
+        if ($proc.HasExited) { continue }
+        $proc.Kill()
+        $proc.WaitForExit(5000) | Out-Null
+        if (-not $proc.HasExited) {
+          Write-Log "gagal menghentikan QEMU WSM pid $($proc.Id): proses masih hidup setelah 5s" 'error'
+        }
+      }
       catch { Write-Log "gagal menghentikan QEMU WSM pid $($proc.Id): $($_.Exception.Message)" 'error' }
     }
   }
@@ -745,9 +763,15 @@ function Stop-WsmRuntime {
     Write-Log "runtime WSM terverifikasi pid $($remainingPids -join ',') masih hidup ($afterOwnedMB MB) setelah 30s" 'error'
   }
   $afterGlobalMB = Get-WsmQemuMB
-  if ($remainingPids.Count -eq 0 -and $afterGlobalMB -gt 0) {
-    $remainingOwnedRealtime = @(Get-WsmQemuProcesses).Count
-    if ($remainingOwnedRealtime -eq 0) {
+  if ($remainingPids.Count -eq 0) {
+    $remainingOwnedRealtime = @(Get-WsmQemuProcesses)
+    if ($remainingOwnedRealtime.Count -gt 0) {
+      $replacementPids = @($remainingOwnedRealtime | ForEach-Object { [int]$_.Id })
+      $replacementBytes = ($remainingOwnedRealtime | Measure-Object -Property WorkingSet64 -Sum).Sum
+      $replacementMB = if ($remainingBytes) { [int][math]::Round($remainingBytes / 1MB) } else { 0 }
+      Write-Log "runtime WSM terverifikasi baru pid $($replacementPids -join ',') ($replacementMB MB) muncul setelah stop; penghentian tidak dianggap selesai" 'error'
+      $afterOwnedMB = $replacementMB
+    } elseif ($afterGlobalMB -gt 0) {
       Write-Log "QEMU lain ($afterGlobalMB MB) masih berjalan; tidak diperlakukan sebagai runtime WSM" 'warn'
     }
   }
@@ -777,7 +801,7 @@ function Start-WsmRuntime {
   }
 
   if (-not (Test-WsmService) -and -not (Start-WsmService)) {
-    Write-Log 'layanan WSM tidak bisa dihubungi; runtime tidak dinyalakan' 'warn'
+    Write-Log 'layanan WSM tidak bisa dihubungi; runtime tidak dinyalakan' 'error'
     return
   }
 
@@ -800,7 +824,7 @@ function Start-WsmRuntime {
   }
   else {
     $st = if ($ready -and $ready.state) { $ready.state } else { 'tidak diketahui' }
-    Write-Log "runtime WSM belum siap (state=$st) setelah ${WsmTimeoutSec}s" 'warn'
+    Write-Log "runtime WSM belum siap (state=$st) setelah ${WsmTimeoutSec}s" 'error'
   }
 }
 
@@ -876,6 +900,7 @@ function Invoke-Wsm {
   }
 
   $qemuMB = Get-WsmOwnedQemuMB
+  $globalQemuMB = Get-WsmQemuMB
   $s = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 10
   if ($qemuMB -gt 0 -and $s) {
     Write-Host ("  runtime       : {0}  pid {1}, {2} MB, {3} vCPU, {4} MB dialokasikan" -f `
@@ -883,14 +908,17 @@ function Invoke-Wsm {
     $guest = if ($s.guest_connected) { 'terhubung' } else { 'belum terhubung' }
     Write-Host ("  guest         : {0}" -f $guest)
   }
+  elseif ($globalQemuMB -gt 0) {
+    Write-Host ("  runtime       : tidak terverifikasi (QEMU global {0} MB)" -f $globalQemuMB) -ForegroundColor Yellow
+  }
   else {
     Write-Host '  runtime       : mati' -ForegroundColor Green
   }
 
-  # Tanpa qemu tidak ada hostfwd, jadi port SSH guest pasti menolak; probe
-  # tidak perlu dijalankan saat runtime memang mati.
+  # Tanpa qemu terverifikasi tidak ada hostfwd yang dapat diandalkan; probe
+  # SSH hanya dijalankan untuk runtime WSM yang terverifikasi.
   if ($qemuMB -eq 0) {
-    Write-Host '  guest ssh     : mati (runtime WSM tidak jalan)'
+    Write-Host '  guest ssh     : mati/tidak terverifikasi (runtime WSM tidak terverifikasi)'
   }
   else {
     $ssh = Test-WsmGuestSsh
@@ -1204,24 +1232,7 @@ function Invoke-WorkMode {
   $State.distro  = $d
   Save-State $State
 
-  # --- Work mode opt-in flags (default no WSM) ---
-  $OnlyTokens = @()
-  if ($Only) { $OnlyTokens = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) }
-  if ($PSBoundParameters.ContainsKey('Only') -and $OnlyTokens.Count -eq 0) {
-    Write-Log '-Only diberikan tetapi kosong; nilai valid: lerd,tray,opencode,powerplan,visualfx,wsm' 'error'
-    return
-  }
-  $validOnlyTokens = @('lerd','tray','opencode','powerplan','visualfx','wsm')
-  foreach ($token in $OnlyTokens) {
-    if ($validOnlyTokens -notcontains $token) {
-      Write-Log "-Only token tidak dikenal: $token (valid: $($validOnlyTokens -join ','))" 'error'
-      return
-    }
-  }
-  if ($OnlyTokens -contains 'wsm' -and -not $WithWSM) {
-    Write-Log '-Only wsm membutuhkan --wsm/-WithWSM agar WSM tetap opt-in' 'error'
-    return
-  }
+  # --- Work mode opt-in flags (validated before Resolve-Distro/state) ---
   $IncludeWSM = $WithWSM -and (-not $OnlyTokens -or $OnlyTokens -contains 'wsm')
   $IncludeLerd = -not $NoLerd -and (-not $OnlyTokens -or $OnlyTokens -contains 'lerd')
   $IncludeTray = -not $NoTray -and (-not $OnlyTokens -or $OnlyTokens -contains 'tray')
