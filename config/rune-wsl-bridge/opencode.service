@@ -9,6 +9,11 @@ Restart=always
 RestartSec=2
 Environment=OPENCODE_CONFIG_DIR=%h/.config/opencode
 Environment=HOME=%h
+# systemd user services get a minimal PATH without node/lerd/mise, so MCP
+# servers that resolve bare names (lerd mcp) or use #!/usr/bin/env node
+# shebangs (rea) fail to spawn under the bridge while working fine in the
+# interactive TUI. Mirror the interactive shell PATH explicitly.
+Environment=PATH=%h/.local/share/lerd/bin:%h/.local/share/mise/shims:%h/.local/share/mise/installs/node/24/bin:%h/.local/bin:%h/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # Stable bridge password: opencode serve --service generates a new ephemeral
 # password on every start and overwrites ~/.local/state/opencode/service.json.
 # The Desktop launcher must therefore NOT read its token from that race-prone
