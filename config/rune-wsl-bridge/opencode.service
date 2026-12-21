@@ -21,6 +21,12 @@ Environment=PATH=%h/.local/share/lerd/bin:%h/.local/share/mise/shims:%h/.local/s
 # The value itself is provisioned into the installed user unit by setup; do
 # not commit a real password here.
 EnvironmentFile=-%h/.config/opencode/bridge.env
+# Provider API keys for {env:...} placeholders (octa-labs, kenari, ...). The
+# bridge server does not inherit the shell env nor the `opencode service set
+# env` registry (that only feeds the random-port TUI backend), so without
+# this every provider key resolves empty in Rune and calls fail with
+# "invalid API key". secrets.env is gitignored and mode 600.
+EnvironmentFile=-%h/.config/opencode/secrets.env
 
 [Install]
 WantedBy=default.target

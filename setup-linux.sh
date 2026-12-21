@@ -199,6 +199,21 @@ secrets() {
 
   log "secrets.env present. Also usable by sourcing it, or adding to your shell profile:"
   log "  echo 'source $REPO/secrets.env' >> ~/.bashrc"
+
+  # The Rune bridge (systemd, fixed 4096) is a separate server: it does not
+  # read the `opencode service set env` registry above, so {env:...} provider
+  # keys would resolve empty there. Mirror secrets.env into the config dir
+  # (mode 600) where the unit's EnvironmentFile points, and restart it.
+  local bridge_secrets="$HOME/.config/opencode/secrets.env"
+  if grep -qE '^[A-Z_][A-Z0-9_]*=[^[:space:]][^[:space:]]*' "$REPO/secrets.env" 2>/dev/null; then
+    install -m 600 "$REPO/secrets.env" "$bridge_secrets"
+    log "Mirrored secrets.env -> $bridge_secrets (bridge EnvironmentFile)"
+    if systemctl --user is-active opencode.service >/dev/null 2>&1; then
+      systemctl --user restart opencode.service >/dev/null 2>&1 \
+        && log "  opencode.service restarted to pick up provider keys" \
+        || warn "  could not restart opencode.service — restart it manually"
+    fi
+  fi
 }
 
 # --- obscura (MCP browser engine) -------------------------------------------
