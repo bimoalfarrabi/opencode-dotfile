@@ -80,10 +80,21 @@ link_dir() { # $1=src $2=dst  (rsync-style: ensure dst contains src's contents)
   local src="$1" dst="$2"
   mkdir -p "$dst"
   for entry in "$src"/*; do
-    [ -e "$entry" ] || continue
+    # -e follows links: a broken repo-internal symlink would silently skip.
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
     local name; name="$(basename "$entry")"
     if [ -L "$dst/$name" ] || [ -e "$dst/$name" ]; then
-      [ "$(readlink -f "$dst/$name")" = "$(readlink -f "$entry")" ] && continue
+      # A link resolving elsewhere that is broken (e.g. left by a moved repo)
+      # is ours to repair; a working foreign entry is left alone.
+      if [ "$(readlink -f "$dst/$name" 2>/dev/null)" = "$(readlink -f "$entry")" ]; then
+        continue
+      fi
+      if [ -L "$dst/$name" ] && [ ! -e "$dst/$name" ]; then
+        warn "repairing broken link: $dst/$name"
+        rm "$dst/$name"
+        ln -s "$entry" "$dst/$name"
+        continue
+      fi
       warn "exists, skipping: $dst/$name (already present, not ours)"
       continue
     fi
@@ -96,6 +107,21 @@ link_assets() {
   link_dir "$REPO/config/skills" "$CONFIG_DIR/skills"
   link_dir "$REPO/agents-skills" "$AGENTS_DIR"
   link_dir "$REPO/claude-skills" "$CLAUDE_DIR"
+  # antislop is the global default filter: also link it into the OpenCode
+  # discovery dir so `skill antislop` works in every session/project.
+  if [ -d "$REPO/agents-skills/antislop" ]; then
+    for s in antislop antislop-ui antislop-copywriting antislop-human antislop-layoutmobile antislop-code; do
+      [ -e "$REPO/agents-skills/$s" ] || continue
+      # Skip only a working entry; repair a broken leftover link.
+      if [ -L "$CONFIG_DIR/skills/$s" ] && [ ! -e "$CONFIG_DIR/skills/$s" ]; then
+        rm "$CONFIG_DIR/skills/$s"
+      elif [ -L "$CONFIG_DIR/skills/$s" ] || [ -e "$CONFIG_DIR/skills/$s" ]; then
+        continue
+      fi
+      ln -s "$REPO/agents-skills/$s" "$CONFIG_DIR/skills/$s"
+      log "  linked antislop skill $s into OpenCode skills"
+    done
+  fi
 
   log "Linking config files..."
   mkdir -p "$CONFIG_DIR"

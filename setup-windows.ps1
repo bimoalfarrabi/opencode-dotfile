@@ -68,10 +68,20 @@ function Invoke-LinkAssets {
     @{ Src = Join-Path $Repo "config\skills"; Dst = Join-Path $ConfigDir "skills" },
     @{ Src = Join-Path $Repo "agents-skills"; Dst = $AgentsDir },
     @{ Src = Join-Path $Repo "claude-skills"; Dst = $ClaudeDir }
+    # antislop is the global default filter: also link it into the OpenCode
+    # discovery dir so `skill antislop` works in every session/project.
+    @{ Src = Join-Path $Repo "agents-skills"; Dst = (Join-Path $ConfigDir "skills"); Only = @("antislop","antislop-ui","antislop-copywriting","antislop-human","antislop-layoutmobile","antislop-code") }
   )) {
     New-Item -ItemType Directory -Force -Path $pair.Dst | Out-Null
     foreach ($srcDir in Get-ChildItem -Path $pair.Src -Directory) {
+      if ($pair.Only -and $srcDir.Name -notin $pair.Only) { continue }
       $target = Join-Path $pair.Dst $srcDir.Name
+      # Test-Path is $false for a broken junction/link; remove it so it can be
+      # recreated instead of being skipped forever after a repo move.
+      if (-not (Test-Path -LiteralPath $target) -and (Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue)) {
+        Write-Warning "repairing broken link: $target"
+        Remove-Item -LiteralPath $target -Force
+      }
       if (Test-Path $target) { Write-Warning "exists, skipping: $target"; continue }
       # Use a directory junction (works without admin for local paths)
       New-Item -ItemType Junction -Path $target -Target $srcDir.FullName | Out-Null

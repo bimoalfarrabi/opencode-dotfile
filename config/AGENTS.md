@@ -84,3 +84,18 @@ If search returns 0 results, proceed as a fresh session.
 
 After /clear or /compact: knowledge base and session stats preserved. Use `ctx purge` to start fresh.
 <!-- context-mode:end -->
+
+<!-- antislop:start -->
+## antislop
+
+Mode: **during** (set globally in `~/.config/antislop/settings.json`; do not stop to ask during/after unless the user overrides it for a specific task).
+
+Apply the antislop filter by default on every task. Load the core skill `antislop` first, then the matching sub-skill:
+- UI / visual: `antislop-ui`
+- Copy & text: `antislop-copywriting`
+- People (contrast, keyboard, focus, states): `antislop-human`
+- Mobile / responsive: `antislop-layoutmobile`
+- Code comments: `antislop-code`
+
+The skills live in `~/.config/opencode/skills/antislop*/SKILL.md` (also `~/.agents/skills/`). Honor a project-local antislop pointer/`DESIGN.md` when present; the global mode here is the default.
+<!-- antislop:end -->

@@ -18,7 +18,13 @@
                 "model": "openai/gpt-5.6-sol",
                 "variant": "xhigh",
                 "skills": [
-                    "simplify"
+                    "simplify",
+                    "antislop",
+                    "antislop-ui",
+                    "antislop-copywriting",
+                    "antislop-human",
+                    "antislop-layoutmobile",
+                    "antislop-code"
                 ],
                 "mcps": []
             },
@@ -40,13 +46,27 @@
             "designer": {
                 "model": "openai/gpt-5.6-luna",
                 "variant": "medium",
-                "skills": [],
+                "skills": [
+                    "antislop",
+                    "antislop-ui",
+                    "antislop-copywriting",
+                    "antislop-human",
+                    "antislop-layoutmobile",
+                    "antislop-code"
+                ],
                 "mcps": []
             },
             "fixer": {
                 "model": "openai/gpt-5.6-luna",
                 "variant": "xhigh",
-                "skills": [],
+                "skills": [
+                    "antislop",
+                    "antislop-ui",
+                    "antislop-copywriting",
+                    "antislop-human",
+                    "antislop-layoutmobile",
+                    "antislop-code"
+                ],
                 "mcps": []
             },
             "council": {
@@ -68,7 +88,13 @@
             "oracle": {
                 "model": "octa-labs/claude-opus-5-5",
                 "skills": [
-                    "simplify"
+                    "simplify",
+                    "antislop",
+                    "antislop-ui",
+                    "antislop-copywriting",
+                    "antislop-human",
+                    "antislop-layoutmobile",
+                    "antislop-code"
                 ],
                 "mcps": []
             },
@@ -89,13 +115,27 @@
             },
             "designer": {
                 "model": "octa-labs/gemini-4-carbon",
-                "skills": [],
+                "skills": [
+                    "antislop",
+                    "antislop-ui",
+                    "antislop-copywriting",
+                    "antislop-human",
+                    "antislop-layoutmobile",
+                    "antislop-code"
+                ],
                 "mcps": []
             },
             "fixer": {
                 "model": "kenari/glm-5-3-flash",
                 "variant": "max",
-                "skills": [],
+                "skills": [
+                    "antislop",
+                    "antislop-ui",
+                    "antislop-copywriting",
+                    "antislop-human",
+                    "antislop-layoutmobile",
+                    "antislop-code"
+                ],
                 "mcps": []
             },
             "observer": {

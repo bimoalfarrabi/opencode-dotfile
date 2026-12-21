@@ -27,3 +27,6 @@ ghidra_*_PUBLIC/
 # Stable Rune bridge password (per-machine secret, never commit)
 bridge.env
 **/bridge.env
+
+# Brainstorming specs — session-local working docs, not part of the dotfiles
+docs/superpowers/
