@@ -39,7 +39,7 @@ Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
 | Perintah | Efek |
 |----------|------|
 | `devmode game` | Matikan tray + `lerd stop` + hentikan VM WSL + hentikan runtime macOS WSM + power plan High Performance + efek visual best performance |
-| `devmode work` | Boot distro + `lerd start` + pulihkan tray + power plan sebelumnya + efek visual default Windows + nyalakan runtime WSM |
+| `devmode work` | Boot distro + `lerd start` (default) + tray + cek bridge OpenCode + power plan sebelumnya + efek visual default Windows; WSM hanya dengan `--wsm` |
 | `devmode status` | Laporan baca-saja (mode terakhir, power plan, isi `.wslconfig`); tidak pernah boot WSL |
 | `devmode toggle`
 
@@ -48,7 +48,7 @@ Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
 WSM (Windows Subsystem for macOS, QEMU 5.7GB warm) jarang dipakai, jadi default `devmode work` **tanpa WSM**. Fix flicker polling 127.0.0.1:17421 juga.
 
 ```powershell
-devmode work                # default: WSL + Lerd + Tray + Opencode bridge + powerplan, tanpa WSM
+devmode work                # default: WSL + Lerd + Tray + bridge check + powerplan/visual, tanpa WSM
 devmode work --wsm          # plus WSM macOS runtime
 devmode work -WithWSM       # sama, PowerShell style
 devmode work --no-tray      # tanpa tray
@@ -56,7 +56,7 @@ devmode work --no-lerd      # tanpa lerd (hanya distro + powerplan/visualfx)
 devmode work --no-opencode  # tanpa opencode bridge 4096
 devmode work --no-powerplan --no-visualfx  # skip power & visual
 devmode work --only lerd,tray   # hanya lerd + tray
-devmode work --only opencode    # hanya opencode bridge (butuh distro sudah jalan)
+devmode work --only opencode    # hanya cek bridge OpenCode; prerequisite distro/systemd tetap jalan dulu
 ```
 
 Flags:
@@ -66,7 +66,7 @@ Flags:
 - `--no-opencode`, `-NoOpencode` : skip opencode bridge check (Rune service tetap jalan via systemd)
 - `--no-powerplan`, `-NoPowerPlan` : skip restore power plan
 - `--no-visualfx`, `-NoVisualFX` : skip restore visual effects
-- `--only <list>`, `-Only <list>` : exact comma-separated tokens `lerd,tray,opencode,powerplan,visualfx,wsm` (WSM tetap butuh `--wsm`/`-WithWSM`). `distro`/`systemd` selalu jalan sebagai prereq.
+- `--only <list>`, `-Only <list>` : exact comma-separated tokens `lerd,tray,opencode,powerplan,visualfx,wsm`; token kosong/tidak dikenal ditolak. `wsm` dalam `--only` tetap membutuhkan `--wsm`/`-WithWSM`. `distro`/`systemd` selalu jalan sebagai prereq.
 
 Backward compat: `devmode work` lama tetap jalan, cuma tanpa WSM (user WSM jarang). Kalau butuh WSM, pakai `--wsm`.
 
@@ -95,7 +95,7 @@ devmode wsm
 | `-Distro <nama>` | Nama distro WSL. Default: `-Distro`, lalu `$env:DEVMODE_DISTRO`, lalu distro terakhir tercatat, lalu default WSL, lalu distro pertama yang terpasang. |
 | `-AllDistros` | `wsl --shutdown` alih-alih `wsl --terminate <distro>`. Membebaskan VM meski distro lain (Docker Desktop, Ubuntu kedua) masih jalan. |
 | `-Fast` | `game`: lewati `lerd stop` + `sync`, langsung terminate (lebih cepat, kurang aman untuk MySQL/Redis). `work`: lewati `lerd doctor`. |
-| `-DryRun` | Cetak setiap langkah tanpa mengubah apa pun, termasuk tidak menulis `state.json`, tidak menyentuh power plan, tidak mematikan tray/VM. Probe baca-saja (`wsl -l`, `powercfg /getactivescheme`) tetap dijalankan supaya laporannya jujur. |
+| `-DryRun` | Cetak setiap langkah tanpa perubahan mesin: tidak menulis `state.json`, tidak menyentuh power plan, tidak mematikan tray/VM. Probe baca-saja tetap dijalankan supaya laporannya jujur. Catatan: direktori state dan `devmode.log` bootstrap masih dapat dibuat/di-rotate. |
 | `-NoToast` | Jangan tampilkan toast Windows. |
 | `-Launch <uri>` | URI atau path yang dibuka setelah mode game diterapkan, mis. `steam://rungameid/730`. Kalau ini path ke `.exe`, GPU-nya dipatok dulu (lihat di bawah). |
 | `-Paths <folder>` | Folder yang di-exclude Defender, dipakai `devmode defender`. Default: `D:\SteamLibrary`, `E:\SteamLibrary`, `D:\Games`, `E:\Games`, `D:\Mods`, `D:\Vortex Mods`. |
@@ -248,8 +248,9 @@ benar-benar tercapai, dengan batas `-WsmTimeoutSec` (default 180).
 wsmd bukan Windows service dan tidak terdaftar di HKCU Run, sehingga ia bisa
 saja belum jalan saat devmode dipanggil. `Start-WsmService` menyalakannya
 dari `<WSM root>\bin\wsmd.exe` seperti `wsmlaunch --background`, lalu
-menunggu port-nya *listening*. Bila itu gagal, `game` tetap menghentikan qemu
-langsung; hanya guest-nya tidak shutdown rapi.
+menunggu port-nya *listening*. Bila itu gagal, `game` hanya menghentikan QEMU
+yang kepemilikannya terverifikasi (path instalasi WSM + PID dari status API);
+proses yang ambigu tidak dihentikan.
 
 Lokasi instalasi dibaca dari registry Uninstall dan tidak diasumsikan,
 karena installer WSM bertanya di mana ia harus memasang file.

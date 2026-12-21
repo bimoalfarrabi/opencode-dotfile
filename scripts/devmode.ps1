@@ -233,7 +233,8 @@ function Save-State {
   try {
     $State | ConvertTo-Json -Depth 4 | Set-Content -Path $StatePath -Encoding UTF8
   } catch {
-    Write-Log "state tidak bisa ditulis: $($_.Exception.Message)" 'warn'
+    $script:Failed = $true
+    Write-Log "state tidak bisa ditulis: $($_.Exception.Message)" 'error'
   }
 }
 
@@ -259,6 +260,11 @@ function Get-VmmemMB {
 
 function Get-WslDistros {
   $raw = & wsl.exe --list --verbose 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    $script:WslEnumerationFailed = $true
+    return @()
+  }
+  $script:WslEnumerationFailed = $false
   if (-not $raw) { return @() }
 
   # If WSL_UTF8 was ignored (older built-in wsl.exe) the output is UTF-16LE and
@@ -290,10 +296,19 @@ function Get-WslDistros {
 # anything. Output is empty when the VM is down.
 function Get-RunningDistros {
   $raw = & wsl.exe --list --running --quiet 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    $script:WslEnumerationFailed = $true
+    return @()
+  }
+  $script:WslEnumerationFailed = $false
   if (-not $raw) { return @() }
 
   $text = (($raw -join "`n") -replace "`0", '')
   return @($text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function Test-WslEnumerationFailed {
+  return [bool]$script:WslEnumerationFailed
 }
 
 function Resolve-Distro {
@@ -584,23 +599,26 @@ function Get-WsmInstall {
 # Working set qemu dalam MB. 0 berarti runtime tidak jalan, dan itu satu-satunya
 # sinyal "WSM off" yang tidak bergantung locale maupun status wsmd.
 function Get-WsmQemuProcesses {
-  # Only processes that can be tied to the WSM install known to wsmd.
-  # /api/vm/status documents a pid field for the owned runtime; when wsmd is
-  # unreachable that ownership cannot be proven, so no process is returned
-  # for destructive operations. Get-WsmQemuMB remains an observational sum.
+  # Ownership for destructive actions needs both the runtime PID reported by
+  # wsmd and an executable path inside the verified WSM install. A process
+  # that only matches one signal is ambiguous and is never returned here.
   $install = Get-WsmInstall
   if (-not $install.Root) { return @() }
+  $status = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 5
+  if (-not $status -or -not $status.pid) { return @() }
   $installPrefix = $install.Root.TrimEnd('\') + '\'
-  $byPid = @(Get-Process -Name $WsmQemuName -ErrorAction SilentlyContinue | Where-Object {
+  return @(Get-Process -Id ([int]$status.pid) -ErrorAction SilentlyContinue | Where-Object {
+    if ($_.ProcessName -ne $WsmQemuName) { return $false }
     try { $_.Path -and $_.Path.StartsWith($installPrefix, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
   })
-  if ($byPid.Count -gt 0) { return @($byPid) }
+}
 
-  $status = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 5
-  if ($status -and $status.pid) {
-    return @(Get-Process -Id ([int]$status.pid) -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq $WsmQemuName })
-  }
-  return @()
+function Get-WsmOwnedQemuMB {
+  $owned = @(Get-WsmQemuProcesses)
+  if ($owned.Count -eq 0) { return 0 }
+  $bytes = ($owned | Measure-Object -Property WorkingSet64 -Sum).Sum
+  if (-not $bytes) { return 0 }
+  return [int][math]::Round($bytes / 1MB)
 }
 
 function Get-WsmQemuMB {
@@ -695,20 +713,27 @@ function Stop-WsmRuntime {
       return 0
     }
     Write-Log "wsmd tidak reachable; $($owned.Count) proses QEMU terverifikasi milik WSM dihentikan langsung" 'warn'
-    $owned | ForEach-Object { try { Stop-Process -Id $_.Id -Force -ErrorAction Stop } catch { } }
+    foreach ($proc in $owned) {
+      try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop }
+      catch { Write-Log "gagal menghentikan QEMU WSM pid $($proc.Id): $($_.Exception.Message)" 'error' }
+    }
   }
 
-  # Terukur 8 detik sampai qemu benar-benar hilang.
+  # Terukur 8 detik sampai qemu benar-benar hilang. Wait on verified ownership,
+  # not on every QEMU process on the machine.
   $deadline = (Get-Date).AddSeconds(30)
-  while ((Get-Date) -lt $deadline -and (Get-WsmQemuMB) -gt 0) {
+  while ((Get-Date) -lt $deadline -and (Get-WsmOwnedQemuMB) -gt 0) {
     Start-Sleep -Milliseconds 500
   }
 
-  $after = Get-WsmQemuMB
-  if ($after -gt 0) {
-    Write-Log "runtime WSM masih hidup ($after MB) setelah 30s" 'warn'
+  $afterOwned = Get-WsmOwnedQemuMB
+  $afterGlobal = Get-WsmQemuMB
+  if ($afterOwned -gt 0) {
+    Write-Log "runtime WSM terverifikasi masih hidup ($afterOwned MB) setelah 30s" 'error'
+  } elseif ($afterGlobal -gt 0) {
+    Write-Log "QEMU lain ($afterGlobal MB) masih berjalan; tidak diperlakukan sebagai runtime WSM" 'warn'
   }
-  return ($before - $after)
+  return ($before - $afterOwned)
 }
 
 # `POST /api/vm/start` mengembalikan {ok, state:ready, ms} seketika, tetapi itu
@@ -728,7 +753,7 @@ function Wait-WsmReady {
 }
 
 function Start-WsmRuntime {
-  if ((Get-WsmQemuMB) -gt 0) {
+  if ((Get-WsmOwnedQemuMB) -gt 0) {
     Write-Log 'runtime WSM sudah jalan'
     return
   }
@@ -832,7 +857,7 @@ function Invoke-Wsm {
     Write-Host '  layanan wsmd  : tidak listening di 17421' -ForegroundColor Yellow
   }
 
-  $qemuMB = Get-WsmQemuMB
+  $qemuMB = Get-WsmOwnedQemuMB
   $s = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 10
   if ($qemuMB -gt 0 -and $s) {
     Write-Host ("  runtime       : {0}  pid {1}, {2} MB, {3} vCPU, {4} MB dialokasikan" -f `
@@ -992,6 +1017,10 @@ function Invoke-GameMode {
     Write-Log "terminate timeout setelah 60s; state tetap pending" 'error'
     return
   }
+  if ($null -eq $r.ExitCode -and -not $r.Skipped) {
+    Write-Log 'terminate gagal: exit code tidak tersedia (proses tidak selesai)' 'error'
+    return
+  }
   if ($r.ExitCode -ne 0 -and -not $r.TimedOut -and -not $r.Skipped) {
     $detail = ([string]$r.Err + [string]$r.Out).Trim()
     Write-Log "terminate gagal (exit $($r.ExitCode)): $detail" 'error'
@@ -1007,10 +1036,23 @@ function Invoke-GameMode {
     while ((Get-Date) -lt $deadline -and (Get-RunningDistros).Count -gt 0) {
       Start-Sleep -Milliseconds 400
     }
+    if (Test-WslEnumerationFailed) {
+      Write-Log 'enumerasi distro gagal saat menunggu terminate; shutdown global dilewati' 'error'
+      return
+    }
 
-    if ((Get-RunningDistros).Count -eq 0) {
+    $remainingAfterTerminate = @(Get-RunningDistros)
+    if (Test-WslEnumerationFailed) {
+      Write-Log 'enumerasi distro gagal setelah terminate; wsl --shutdown global dilewati' 'error'
+      return
+    }
+    if ($remainingAfterTerminate.Count -eq 0) {
       Write-Log 'tidak ada distro tersisa, mematikan VM (wsl --shutdown)'
-      [void](Invoke-WithTimeout 'wsl.exe' @('--shutdown') 60)
+      $shutdownResult = Invoke-WithTimeout 'wsl.exe' @('--shutdown') 60
+      if ($shutdownResult.TimedOut -or (-not $shutdownResult.Skipped -and $shutdownResult.ExitCode -ne 0)) {
+        Write-Log "wsl --shutdown gagal (timeout=$($shutdownResult.TimedOut) exit=$($shutdownResult.ExitCode))" 'error'
+        return
+      }
     }
     else {
       $left = (Get-RunningDistros) -join ', '
@@ -1121,6 +1163,21 @@ function Invoke-WorkMode {
   # --- Work mode opt-in flags (default no WSM) ---
   $OnlyTokens = @()
   if ($Only) { $OnlyTokens = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) }
+  if ($PSBoundParameters.ContainsKey('Only') -and $OnlyTokens.Count -eq 0) {
+    Write-Log '-Only diberikan tetapi kosong; nilai valid: lerd,tray,opencode,powerplan,visualfx,wsm' 'error'
+    return
+  }
+  $validOnlyTokens = @('lerd','tray','opencode','powerplan','visualfx','wsm')
+  foreach ($token in $OnlyTokens) {
+    if ($validOnlyTokens -notcontains $token) {
+      Write-Log "-Only token tidak dikenal: $token (valid: $($validOnlyTokens -join ','))" 'error'
+      return
+    }
+  }
+  if ($OnlyTokens -contains 'wsm' -and -not $WithWSM) {
+    Write-Log '-Only wsm membutuhkan --wsm/-WithWSM agar WSM tetap opt-in' 'error'
+    return
+  }
   $IncludeWSM = $WithWSM -and (-not $OnlyTokens -or $OnlyTokens -contains 'wsm')
   $IncludeLerd = -not $NoLerd -and (-not $OnlyTokens -or $OnlyTokens -contains 'lerd')
   $IncludeTray = -not $NoTray -and (-not $OnlyTokens -or $OnlyTokens -contains 'tray')
@@ -1178,7 +1235,7 @@ function Invoke-WorkMode {
     Write-Log 'systemd siap' 'ok'
   }
   elseif ($s.TimedOut) {
-    Write-Log "systemd belum siap setelah ${BootTimeoutSec}s; lerd mungkin belum jalan" 'warn'
+    Write-Log "systemd belum siap setelah ${BootTimeoutSec}s; lerd mungkin belum jalan" 'error'
   }
   else {
     Write-Log "systemd melaporkan '$txt'; lanjut saja" 'warn'
@@ -1193,8 +1250,11 @@ function Invoke-WorkMode {
   if ($r.TimedOut) {
     Write-Log ("lerd start timeout; cek manual: wsl -d {0} -- bash -lc 'lerd doctor'" -f $d) 'error'
   }
+  elseif ($null -eq $r.ExitCode) {
+    Write-Log 'lerd start gagal: exit code tidak tersedia (proses tidak selesai)' 'error'
+  }
   elseif ($r.ExitCode -ne 0) {
-    $detail = ($r.Err + $r.Out).Trim()
+    $detail = ([string]$r.Err + [string]$r.Out).Trim()
     if ($detail.Length -gt 400) { $detail = $detail.Substring(0, 400) }
     Write-Log "lerd start exit $($r.ExitCode): $detail" 'error'
   }
@@ -1339,7 +1399,12 @@ function Invoke-WorkMode {
       try {
         $previousProgressPreference = $ProgressPreference
         $ProgressPreference = 'SilentlyContinue'
-        $bridgeResponse = Invoke-WebRequest -Uri $bridgeUrl -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
+        $bridgeParams = @{ Uri = $bridgeUrl; TimeoutSec = 3; UseBasicParsing = $true; ErrorAction = 'Stop' }
+        $webRequestCommand = Get-Command Invoke-WebRequest -ErrorAction SilentlyContinue
+        if ($webRequestCommand -and $webRequestCommand.Parameters.ContainsKey('OperationTimeoutSeconds')) {
+          $bridgeParams['OperationTimeoutSeconds'] = 3
+        }
+        $bridgeResponse = Invoke-WebRequest @bridgeParams
         if ($bridgeResponse.StatusCode -ge 200 -and $bridgeResponse.StatusCode -lt 500) { $bridgeOk = $true }
       } catch {
         # A password-protected server may answer 401; that still proves a listener.
@@ -1653,7 +1718,11 @@ $state = Read-State
 
 switch ($Mode) {
   'game' { Invoke-GameMode $state }
-  'work' { Invoke-WorkMode $state -WithWSM:$WithWSM -NoLerd:$NoLerd -NoTray:$NoTray -NoOpencode:$NoOpencode -NoPowerPlan:$NoPowerPlan -NoVisualFX:$NoVisualFX -Only $Only }
+  'work' {
+    $workParams = @{ WithWSM = $WithWSM; NoLerd = $NoLerd; NoTray = $NoTray; NoOpencode = $NoOpencode; NoPowerPlan = $NoPowerPlan; NoVisualFX = $NoVisualFX }
+    if ($PSBoundParameters.ContainsKey('Only')) { $workParams['Only'] = $Only }
+    Invoke-WorkMode $state @workParams
+  }
   'status' { Invoke-Status $state }
   'tune-wsl' { Invoke-TuneWsl }
   'defender' { Invoke-Defender }
@@ -1672,7 +1741,11 @@ switch ($Mode) {
       Write-Log "mode belum tercatat, mendeteksi dari VM: $next"
     }
     Write-Log "toggle -> $next"
-    if ($next -eq 'game') { Invoke-GameMode $state } else { Invoke-WorkMode $state -WithWSM:$WithWSM -NoLerd:$NoLerd -NoTray:$NoTray -NoOpencode:$NoOpencode -NoPowerPlan:$NoPowerPlan -NoVisualFX:$NoVisualFX -Only $Only }
+    if ($next -eq 'game') { Invoke-GameMode $state } else {
+      $workParams = @{ WithWSM = $WithWSM; NoLerd = $NoLerd; NoTray = $NoTray; NoOpencode = $NoOpencode; NoPowerPlan = $NoPowerPlan; NoVisualFX = $NoVisualFX }
+      if ($PSBoundParameters.ContainsKey('Only')) { $workParams['Only'] = $Only }
+      Invoke-WorkMode $state @workParams
+    }
   }
 }
 
