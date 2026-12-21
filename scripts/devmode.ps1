@@ -754,8 +754,8 @@ function Stop-WsmRuntime {
         # freshly resolved PID-only lookup.
         $snapshotHasExited = $null
         try { $snapshotHasExited = $proc.HasExited } catch { $snapshotHasExited = $null }
-        if ($snapshotHasExited -eq $true) { continue }
-        if ($snapshotHasExited -ne $false) {
+        if ($snapshotHasExited -is [bool] -and $snapshotHasExited) { continue }
+        if (-not ($snapshotHasExited -is [bool]) -or $snapshotHasExited) {
           Write-Log "status HasExited pid $($proc.Id) tidak diketahui; tidak dihentikan" 'error'
           continue
         }
@@ -763,7 +763,7 @@ function Stop-WsmRuntime {
         $proc.WaitForExit(5000) | Out-Null
         $snapshotHasExitedAfterKill = $null
         try { $snapshotHasExitedAfterKill = $proc.HasExited } catch { $snapshotHasExitedAfterKill = $null }
-        if ($snapshotHasExitedAfterKill -ne $true) {
+        if (-not ($snapshotHasExitedAfterKill -is [bool]) -or -not $snapshotHasExitedAfterKill) {
           Write-Log "gagal menghentikan QEMU WSM pid $($proc.Id): proses masih hidup/belum terkonfirmasi berhenti setelah 5s" 'error'
         }
       }
