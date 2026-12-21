@@ -56,7 +56,7 @@ param(
   [switch]$NoOpencode,
   [switch]$NoPowerPlan,
   [switch]$NoVisualFX,
-  [string]$Only,
+  [string[]]$Only,
 
 
 
@@ -179,8 +179,8 @@ function Invoke-WithTimeout {
         TimedOut = $true
         ExitCode = $null
         Skipped  = $false
-        Out = (Get-Content $outFile -Raw -ErrorAction SilentlyContinue)
-        Err = (Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
+        Out = [string](Get-Content $outFile -Raw -ErrorAction SilentlyContinue)
+        Err = [string](Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
       }
     }
 
@@ -188,8 +188,8 @@ function Invoke-WithTimeout {
       TimedOut = $false
       ExitCode = $p.ExitCode
       Skipped  = $false
-      Out = (Get-Content $outFile -Raw -ErrorAction SilentlyContinue)
-      Err = (Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
+      Out = [string](Get-Content $outFile -Raw -ErrorAction SilentlyContinue)
+      Err = [string](Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
     }
   }
   finally {
@@ -321,7 +321,7 @@ function Get-TrayProcess {
   # Lerd tray process name changed: old versions lerd-desktop.exe, new versions lerd.exe (lerd.exe tray on)
   $procs = @()
   $procs += @(Get-Process -Name 'lerd-desktop' -ErrorAction SilentlyContinue)
-  $procs += @(Get-Process -Name 'lerd' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -notlike '* - WSL*' -and $_.Path -like '*Lerd*' -or $_.Path -like '*lerd*' })
+  $procs += @(Get-Process -Name 'lerd' -ErrorAction SilentlyContinue | Where-Object { ($_.MainWindowTitle -notlike '* - WSL*') -and ($_.Path -like '*Lerd*') })
   # Fallback: any lerd process in Lerd AppData path (tray)
   if ($procs.Count -eq 0) {
     $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like '*lerd*' -and $_.Path -like '*AppData*Local*Lerd*' })
@@ -583,6 +583,26 @@ function Get-WsmInstall {
 
 # Working set qemu dalam MB. 0 berarti runtime tidak jalan, dan itu satu-satunya
 # sinyal "WSM off" yang tidak bergantung locale maupun status wsmd.
+function Get-WsmQemuProcesses {
+  # Only processes that can be tied to the WSM install known to wsmd.
+  # /api/vm/status documents a pid field for the owned runtime; when wsmd is
+  # unreachable that ownership cannot be proven, so no process is returned
+  # for destructive operations. Get-WsmQemuMB remains an observational sum.
+  $install = Get-WsmInstall
+  if (-not $install.Root) { return @() }
+  $installPrefix = $install.Root.TrimEnd('\') + '\'
+  $byPid = @(Get-Process -Name $WsmQemuName -ErrorAction SilentlyContinue | Where-Object {
+    try { $_.Path -and $_.Path.StartsWith($installPrefix, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
+  })
+  if ($byPid.Count -gt 0) { return @($byPid) }
+
+  $status = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 5
+  if ($status -and $status.pid) {
+    return @(Get-Process -Id ([int]$status.pid) -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq $WsmQemuName })
+  }
+  return @()
+}
+
 function Get-WsmQemuMB {
   $procs = Get-Process -Name $WsmQemuName -ErrorAction SilentlyContinue
   if (-not $procs) { return 0 }
@@ -606,13 +626,18 @@ function Invoke-WsmApi {
     return $null
   }
 
+  $previousProgressPreference = $ProgressPreference
   try {
+    $ProgressPreference = 'SilentlyContinue'
     $resp = Invoke-WebRequest -Uri "$WsmApi$Path" -Method $Method -TimeoutSec $TimeoutSec `
-      -UseBasicParsing -ProgressAction SilentlyContinue -ErrorAction Stop
+      -UseBasicParsing -ErrorAction Stop
     return ($resp.Content | ConvertFrom-Json)
   }
   catch {
     return $null
+  }
+  finally {
+    $ProgressPreference = $previousProgressPreference
   }
 }
 
@@ -661,11 +686,16 @@ function Stop-WsmRuntime {
     if (-not $r) { Write-Log 'POST /api/vm/stop tidak menjawab' 'warn' }
   }
   else {
-    # Tanpa wsmd tidak ada jalur yang sopan. TerminateProcess tetap melepas
-    # RAM-nya, hanya saja guest tidak shutdown rapi.
-    Write-Log 'wsmd tidak reachable; qemu dihentikan langsung' 'warn'
-    Get-Process -Name $WsmQemuName -ErrorAction SilentlyContinue |
-      ForEach-Object { try { Stop-Process -Id $_.Id -Force -ErrorAction Stop } catch { } }
+    # Tanpa wsmd tidak ada jalur yang sopan, tetapi kepemilikan proses tidak
+    # boleh diasumsikan hanya dari nama executable. Hanya proses yang dapat
+    # dikaitkan dengan instalasi WSM atau PID dari status API yang dihentikan.
+    $owned = @(Get-WsmQemuProcesses)
+    if ($owned.Count -eq 0) {
+      Write-Log 'wsmd tidak reachable dan kepemilikan QEMU tidak terverifikasi; proses tidak dihentikan' 'error'
+      return 0
+    }
+    Write-Log "wsmd tidak reachable; $($owned.Count) proses QEMU terverifikasi milik WSM dihentikan langsung" 'warn'
+    $owned | ForEach-Object { try { Stop-Process -Id $_.Id -Force -ErrorAction Stop } catch { } }
   }
 
   # Terukur 8 detik sampai qemu benar-benar hilang.
@@ -958,8 +988,12 @@ function Invoke-GameMode {
     $r = [pscustomobject]@{ TimedOut = $false; ExitCode = 0; Out = ''; Err = ''; Skipped = $true }
   }
 
+  if ($r.TimedOut -and -not $r.Skipped) {
+    Write-Log "terminate timeout setelah 60s; state tetap pending" 'error'
+    return
+  }
   if ($r.ExitCode -ne 0 -and -not $r.TimedOut -and -not $r.Skipped) {
-    $detail = ($r.Err + $r.Out).Trim()
+    $detail = ([string]$r.Err + [string]$r.Out).Trim()
     Write-Log "terminate gagal (exit $($r.ExitCode)): $detail" 'error'
     return
   }
@@ -1025,6 +1059,11 @@ function Invoke-GameMode {
     Write-Log 'efek visual: Adjust for best performance' 'ok'
   }
 
+  if ($script:Failed) {
+    Write-Log 'game mode selesai dengan error; state tetap pending untuk retry' 'error'
+    return
+  }
+
   $State.pending = $false
   $State.at      = (Get-Date).ToString('o')
   Save-State $State
@@ -1065,7 +1104,7 @@ function Invoke-WorkMode {
     [switch]$NoOpencode,
     [switch]$NoPowerPlan,
     [switch]$NoVisualFX,
-    [string]$Only
+    [string[]]$Only
   )
 
   $d = Resolve-Distro $State
@@ -1080,25 +1119,16 @@ function Invoke-WorkMode {
   Save-State $State
 
   # --- Work mode opt-in flags (default no WSM) ---
-  $IncludeWSM = $WithWSM
-  $IncludeLerd = -not $NoLerd -and (-not $Only -or $Only -match 'lerd')
-  $IncludeTray = -not $NoTray -and (-not $Only -or $Only -match 'tray')
-  $IncludeOpencode = -not $NoOpencode -and (-not $Only -or $Only -match 'opencode|rune|bridge')
-  $IncludePowerPlan = -not $NoPowerPlan -and (-not $Only -or $Only -match 'power|plan')
-  $IncludeVisualFX = -not $NoVisualFX -and (-not $Only -or $Only -match 'visual|fx')
-  function Test-ShouldRun { param($Name) 
-    switch ($Name) {
-      'wsm' { return $IncludeWSM }
-      'lerd' { return $IncludeLerd }
-      'tray' { return $IncludeTray }
-      'opencode' { return $IncludeOpencode }
-      'powerplan' { return $IncludePowerPlan }
-      'visualfx' { return $IncludeVisualFX }
-      default { return $true }
-    }
-  }
+  $OnlyTokens = @()
+  if ($Only) { $OnlyTokens = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) }
+  $IncludeWSM = $WithWSM -and (-not $OnlyTokens -or $OnlyTokens -contains 'wsm')
+  $IncludeLerd = -not $NoLerd -and (-not $OnlyTokens -or $OnlyTokens -contains 'lerd')
+  $IncludeTray = -not $NoTray -and (-not $OnlyTokens -or $OnlyTokens -contains 'tray')
+  $IncludeOpencode = -not $NoOpencode -and (-not $OnlyTokens -or $OnlyTokens -contains 'opencode')
+  $IncludePowerPlan = -not $NoPowerPlan -and (-not $OnlyTokens -or $OnlyTokens -contains 'powerplan')
+  $IncludeVisualFX = -not $NoVisualFX -and (-not $OnlyTokens -or $OnlyTokens -contains 'visualfx')
   if (-not $IncludeWSM) {
-    Write-Log 'WSM dilewati (default off, pakai --wsm untuk nyalakan)' 'ok'
+    Write-Log 'WSM dilewati (tidak diminta; pakai --wsm untuk nyalakan)' 'ok'
   }
 
 
@@ -1108,12 +1138,19 @@ function Invoke-WorkMode {
   if ($r.Skipped) {
     Write-Log 'dry run: distro tidak dibangunkan. Sisa langkah yang akan dijalankan:' 'warn'
     Write-Log ("  wsl -d {0} -- systemctl is-system-running --wait" -f $d)
-    Write-Log ("  wsl -d {0} -- bash -lc 'lerd start'" -f $d)
-    Write-Log ("  wsl -d {0} -- bash -lc 'lerd doctor'" -f $d)
-    Write-Log ("  start `"$TrayExe`" --hidden   (bila belum jalan)")
-    Write-Log ("  powercfg /setactive {0}   (hanya bila ada plan tersimpan)" -f $(if ($State.powerPlanWork) { $State.powerPlanWork } else { '<tidak ada>' }))
-    Write-Log '  VisualFXSetting = 0 (Let Windows choose) + restart explorer'
-    Write-Log '  POST http://127.0.0.1:17421/api/vm/start  (bila WSM terpasang)'
+    if ($IncludeLerd) {
+      Write-Log ("  wsl -d {0} -- bash -lc 'lerd start'" -f $d)
+      if (-not $Fast) { Write-Log ("  wsl -d {0} -- bash -lc 'lerd doctor'" -f $d) }
+    }
+    if ($IncludeTray) {
+      Write-Log '  lerd.exe tray on   (bila belum jalan)'
+    }
+    if ($IncludeOpencode) {
+      Write-Log '  cek bridge OpenCode (service 4096/desktop)'
+    }
+    if ($IncludePowerPlan) { Write-Log ("  powercfg /setactive {0}   (hanya bila ada plan tersimpan)" -f $(if ($State.powerPlanWork) { $State.powerPlanWork } else { '<tidak ada>' })) }
+    if ($IncludeVisualFX) { Write-Log '  VisualFXSetting = 0 (Let Windows choose) + restart explorer' }
+    if ($IncludeWSM) { Write-Log '  POST http://127.0.0.1:17421/api/vm/start  (bila WSM terpasang)' }
     return
   }
   if ($r.TimedOut) {
@@ -1195,14 +1232,14 @@ function Invoke-WorkMode {
     }
   }
 
-  # 5. Tray — Lerd v2+ uses `lerd.exe tray on/off`, not lerd-desktop.exe standalone.
+  # 5. Tray - Lerd v2+ uses `lerd.exe tray on/off`, not lerd-desktop.exe standalone.
   if (-not $IncludeTray) {
     Write-Log 'tray Lerd dilewati (--no-tray atau --only)' 'ok'
   } else {
   # HKCU Run also starts it at login; skip when already alive.
   # lerd-desktop.exe is obsolete in newer Lerd versions (now subcommand of lerd.exe).
   $LerdBin = Join-Path $env:LOCALAPPDATA 'Lerd\bin\lerd.exe'
-  $TrayExeLegacy = $TrayExe  # old path Lerd\desktop\lerd-desktop.exe, kept for fallback
+  $TrayExeLegacy = Join-Path $TrayDirLegacy 'lerd-desktop.exe'  # old path Lerd\desktop\lerd-desktop.exe, kept for fallback
 
   # Check if tray already running (process name lerd or lerd-desktop)
   if ((Get-TrayProcess).Count -gt 0) {
@@ -1243,7 +1280,7 @@ function Invoke-WorkMode {
     ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
     if (-not $TrayCandidates) {
-      Write-Log "tray Lerd tidak ditemukan (lerd.exe bin ada, tapi tray on gagal, dan legacy lerd-desktop.exe tidak ada) — lewati" 'warn'
+      Write-Log "tray Lerd tidak ditemukan (lerd.exe bin ada, tapi tray on gagal, dan legacy lerd-desktop.exe tidak ada) - lewati" 'warn'
       Write-Log "  cek: $env:LOCALAPPDATA\Lerd\bin\lerd.exe tray on manual" 'warn'
     } else {
       Write-Log "tray ditemukan di $TrayCandidates, menjalankan --hidden"
@@ -1269,8 +1306,8 @@ function Invoke-WorkMode {
   if (-not $IncludePowerPlan) {
     Write-Log 'power plan restore dilewati (--no-powerplan)' 'ok'
   } else {
-  #    (work mode run on its own, never after a game mode) leave the current
-  #    plan alone: forcing Balanced would be an unrequested change.
+  #    With no saved plan (work mode run on its own, never after a game mode)
+  #    leave the current plan alone: forcing Balanced would be an unrequested change.
   if (-not $State.powerPlanWork) {
     Write-Log 'tidak ada power plan tersimpan; plan sekarang dibiarkan'
   }
@@ -1284,27 +1321,59 @@ function Invoke-WorkMode {
   if (-not $IncludeVisualFX) {
     Write-Log 'visual effects restore dilewati (--no-visualfx)' 'ok'
   } else {
-  #    explicitly rather than a saved-then-restored value, so a Custom setup is
-  #    replaced here by design.
+  #    The user asked for this explicitly rather than a saved-then-restored
+  #    value, so a Custom setup is replaced here by design.
   if (Set-VisualFxSetting $FxLetWindowsChoose) {
     Write-Log "efek visual: Let Windows choose what's best for my computer" 'ok'
   }
   } # end if IncludeVisualFX
+
+  # 7b. OpenCode bridge check (Rune Desktop <-> WSL). The fixed 4096 service
+  # is owned by the systemd/nohup bridge, so work mode only verifies it here;
+  # it does not spawn a second long-lived server from devmode.
+  if (-not $IncludeOpencode) {
+    Write-Log 'OpenCode bridge dilewati (--no-opencode atau --only)' 'ok'
+  } else {
+    $bridgeOk = $false
+    foreach ($bridgeUrl in @('http://127.0.0.1:4096/')) {
+      try {
+        $previousProgressPreference = $ProgressPreference
+        $ProgressPreference = 'SilentlyContinue'
+        $bridgeResponse = Invoke-WebRequest -Uri $bridgeUrl -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
+        if ($bridgeResponse.StatusCode -ge 200 -and $bridgeResponse.StatusCode -lt 500) { $bridgeOk = $true }
+      } catch {
+        # A password-protected server may answer 401; that still proves a listener.
+        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $bridgeOk = $true }
+      } finally {
+        $ProgressPreference = $previousProgressPreference
+      }
+      if ($bridgeOk) { break }
+    }
+    if ($bridgeOk) {
+      Write-Log 'OpenCode bridge: service 4096 terdeteksi' 'ok'
+    } else {
+      Write-Log 'OpenCode bridge: service 4096 tidak terdeteksi (jalankan ./setup-linux.sh untuk rune bridge)' 'warn'
+    }
+  }
 
   # 8. WSM runtime. Game mode stopped it to give the RAM back; start it again.
   #    The API answers {ok} immediately and the guest only reports ready after
   #    booting, so this waits (measured 37 s) rather than trusting the response.
   if ($IncludeWSM) {
     Start-WsmRuntime
-  } else {
-    Write-Log 'WSM dilewati (default off, pakai --wsm untuk nyalakan)' 'ok'
+  }
+
+  if ($script:Failed) {
+    Write-Log 'work mode selesai dengan error; state tetap pending untuk retry' 'error'
+    return
   }
 
   $State.pending = $false
   $State.at      = (Get-Date).ToString('o')
   Save-State $State
 
-  Show-Toast -Title 'Work mode' -Body 'WSL + Lerd aktif. Selamat bekerja.'
+  $workSummary = if ($IncludeLerd) { 'WSL + Lerd aktif. Selamat bekerja.' } else { 'WSL aktif (Lerd dilewati). Selamat bekerja.' }
+  Show-Toast -Title 'Work mode' -Body $workSummary
 }
 
 # --- mode: status ------------------------------------------------------------

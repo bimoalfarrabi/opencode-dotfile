@@ -60,13 +60,13 @@ devmode work --only opencode    # hanya opencode bridge (butuh distro sudah jala
 ```
 
 Flags:
-- `--wsm`, `-WithWSM`, `-WSM`, `-wsm` : enable WSM runtime (opt-in, default off)
+- `--wsm` (via `devmode.cmd`) atau `-WithWSM` (langsung `.ps1`): enable WSM runtime (opt-in, default off)
 - `--no-lerd`, `-NoLerd` : skip `lerd start` + `lerd doctor`
 - `--no-tray`, `-NoTray` : skip tray Lerd (`lerd.exe tray on`)
 - `--no-opencode`, `-NoOpencode` : skip opencode bridge check (Rune service tetap jalan via systemd)
 - `--no-powerplan`, `-NoPowerPlan` : skip restore power plan
 - `--no-visualfx`, `-NoVisualFX` : skip restore visual effects
-- `--only <list>`, `-Only <list>` : comma list, mis. `lerd,tray,opencode`. Hanya komponen itu yang jalan. `distro`/`systemd` selalu jalan sebagai prereq.
+- `--only <list>`, `-Only <list>` : exact comma-separated tokens `lerd,tray,opencode,powerplan,visualfx,wsm` (WSM tetap butuh `--wsm`/`-WithWSM`). `distro`/`systemd` selalu jalan sebagai prereq.
 
 Backward compat: `devmode work` lama tetap jalan, cuma tanpa WSM (user WSM jarang). Kalau butuh WSM, pakai `--wsm`.
 
