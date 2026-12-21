@@ -9,6 +9,13 @@ Restart=always
 RestartSec=2
 Environment=OPENCODE_CONFIG_DIR=%h/.config/opencode
 Environment=HOME=%h
+# Stable bridge password: opencode serve --service generates a new ephemeral
+# password on every start and overwrites ~/.local/state/opencode/service.json.
+# The Desktop launcher must therefore NOT read its token from that race-prone
+# state file. It reads the stable password below from the config dir instead.
+# The value itself is provisioned into the installed user unit by setup; do
+# not commit a real password here.
+EnvironmentFile=-%h/.config/opencode/bridge.env
 
 [Install]
 WantedBy=default.target

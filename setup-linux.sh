@@ -894,6 +894,23 @@ rune_bridge_install() {
   local src="$REPO/config/rune-wsl-bridge/opencode.service"
   local dst="$HOME/.config/systemd/user/opencode.service"
 
+  # Stable bridge password (0600, never committed). The fixed 4096 server
+  # generates a fresh ephemeral password on every start; the random-port
+  # `serve --service` TUI backend also overwrites state/service.json.
+  # Desktop must therefore use this stable file, not the race-prone state.
+  mkdir -p "$HOME/.config/opencode"
+  local bridge_env="$HOME/.config/opencode/bridge.env"
+  if [ ! -s "$bridge_env" ]; then
+    local generated_password
+    generated_password="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-43)"
+    printf 'OPENCODE_SERVER_PASSWORD=%s\n' "$generated_password" > "$bridge_env"
+    chmod 600 "$bridge_env"
+    log "  created stable bridge.env (mode 600)"
+  else
+    chmod 600 "$bridge_env" 2>/dev/null || true
+    log "  stable bridge.env already exists"
+  fi
+
   # Replace %h/Koding/opencode-dotfile with actual REPO path if needed, also HOME
   # Service file uses /home/viasco/.local/bin/opencode — make it portable via HOME
   sed -e "s|%h/Koding/opencode-dotfile|$REPO|g"       -e "s|/home/viasco|$HOME|g"       "$src" > "$dst"
@@ -933,7 +950,7 @@ rune_bridge_install() {
       log "  opencode serve 4096 already running (manual)"
     else
       log "  systemd user not running — starting opencode serve 0.0.0.0:4096 manually"
-      nohup "$HOME/.opencode/bin/opencode" serve --hostname 0.0.0.0 --port 4096 >/tmp/opencode-4096.log 2>&1 &
+      set -a; . "$HOME/.config/opencode/bridge.env"; set +a; nohup "$HOME/.opencode/bin/opencode" serve --hostname 0.0.0.0 --port 4096 >/tmp/opencode-4096.log 2>&1 &
       sleep 1
       if ss -tlnp 2>/dev/null | grep -q "0.0.0.0:4096\|:::4096"; then
         log "  manual serve 0.0.0.0:4096 started"

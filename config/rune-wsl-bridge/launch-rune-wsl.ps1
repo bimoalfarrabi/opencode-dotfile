@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $env:WSL_UTF8 = '1'
 
-function Resolve-ServicePath {
+function Resolve-BridgeEnvPath {
   param([string]$Distro, [string]$User)
   $distroNames = @()
   if ($Distro) {
@@ -20,17 +20,18 @@ function Resolve-ServicePath {
   }
   foreach ($name in $distroNames) {
     foreach ($root in @('\\wsl.localhost', '\\wsl$')) {
-      $candidate = Join-Path $root "$name\home\$User\.local\state\opencode\service.json"
+      $candidate = Join-Path $root "$name\home\$User\.config\opencode\bridge.env"
       if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
   }
-  throw "Could not find .local/state/opencode/service.json under any WSL distro for user $User. Run opencode in WSL first, or pass -WSL_DISTRO explicitly."
+  throw "Could not find .config/opencode/bridge.env under any WSL distro for user $User. Run ./setup-linux.sh in WSL first, or pass -WSL_DISTRO explicitly."
 }
 
-$servicePath = Resolve-ServicePath -Distro $WSL_DISTRO -User $WSL_USER
-$svc = Get-Content -LiteralPath $servicePath -Raw | ConvertFrom-Json
-$token = [string]$svc.password
-if ([string]::IsNullOrWhiteSpace($token)) { throw "Server password is empty in $servicePath" }
+$bridgeEnvPath = Resolve-BridgeEnvPath -Distro $WSL_DISTRO -User $WSL_USER
+$bridgeLine = Get-Content -LiteralPath $bridgeEnvPath | Where-Object { $_ -match '^OPENCODE_SERVER_PASSWORD=' } | Select-Object -First 1
+if (-not $bridgeLine) { throw "OPENCODE_SERVER_PASSWORD not found in $bridgeEnvPath" }
+$token = $bridgeLine.Substring($bridgeLine.IndexOf('=') + 1).Trim()
+if ([string]::IsNullOrWhiteSpace($token)) { throw "Bridge password is empty in $bridgeEnvPath" }
 $serverUrl = "http://127.0.0.1:$Port"
 Write-Host "== Rune -> WSL Bridge ==" -ForegroundColor Cyan
 Write-Host "Backend $serverUrl token len $($token.Length)" -ForegroundColor Green

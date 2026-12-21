@@ -23,3 +23,7 @@ config/opencode.json.template.bak.*
 tools/
 ghidra_*.zip
 ghidra_*_PUBLIC/
+
+# Stable Rune bridge password (per-machine secret, never commit)
+bridge.env
+**/bridge.env
