@@ -687,53 +687,71 @@ function Start-WsmService {
 
 # Mengembalikan jumlah MB yang kembali, atau 0 bila runtime memang sudah mati.
 function Stop-WsmRuntime {
-  $before = Get-WsmQemuMB
-  if ($before -eq 0) {
-    Write-Log 'runtime WSM sudah mati'
-    return 0
+  $ownedBefore = @(Get-WsmQemuProcesses)
+  $beforeOwnedMB = 0
+  if ($ownedBefore.Count -gt 0) {
+    $bytesBefore = ($ownedBefore | Measure-Object -Property WorkingSet64 -Sum).Sum
+    if ($bytesBefore) { $beforeOwnedMB = [int][math]::Round($bytesBefore / 1MB) }
   }
-
+  $globalBeforeMB = Get-WsmQemuMB
   if ($DryRun) {
-    Write-Log "DRY: hentikan runtime WSM ($before MB)"
+    if ($beforeOwnedMB -gt 0) {
+      Write-Log "DRY: hentikan runtime WSM terverifikasi ($beforeOwnedMB MB)"
+    } elseif ($globalBeforeMB -gt 0) {
+      Write-Log "DRY: QEMU global ($globalBeforeMB MB) ditemukan tetapi kepemilikan WSM tidak terverifikasi; tidak akan dihentikan"
+    } else {
+      Write-Log 'runtime WSM sudah mati'
+    }
     return 0
   }
 
+  if ($ownedBefore.Count -eq 0) {
+    if ($globalBeforeMB -gt 0) {
+      Write-Log 'QEMU berjalan tetapi kepemilikan WSM tidak terverifikasi; proses tidak dihentikan' 'warn'
+    } else {
+      Write-Log 'runtime WSM sudah mati'
+    }
+    return 0
+  }
+
+  $ownedPids = @($ownedBefore | ForEach-Object { [int]$_.Id })
   if (Test-WsmService) {
     Write-Log 'menghentikan runtime WSM'
     $r = Invoke-WsmApi -Method Post -Path '/api/vm/stop' -TimeoutSec 30
-    if (-not $r) { Write-Log 'POST /api/vm/stop tidak menjawab' 'warn' }
+    if (-not $r) { Write-Log 'POST /api/vm/stop tidak menjawab' 'error' }
   }
   else {
-    # Tanpa wsmd tidak ada jalur yang sopan, tetapi kepemilikan proses tidak
-    # boleh diasumsikan hanya dari nama executable. Hanya proses yang dapat
-    # dikaitkan dengan instalasi WSM atau PID dari status API yang dihentikan.
-    $owned = @(Get-WsmQemuProcesses)
-    if ($owned.Count -eq 0) {
-      Write-Log 'wsmd tidak reachable dan kepemilikan QEMU tidak terverifikasi; proses tidak dihentikan' 'error'
-      return 0
-    }
-    Write-Log "wsmd tidak reachable; $($owned.Count) proses QEMU terverifikasi milik WSM dihentikan langsung" 'warn'
-    foreach ($proc in $owned) {
+    Write-Log "wsmd tidak reachable; $($ownedBefore.Count) proses QEMU terverifikasi milik WSM dihentikan langsung" 'warn'
+    foreach ($proc in $ownedBefore) {
       try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop }
       catch { Write-Log "gagal menghentikan QEMU WSM pid $($proc.Id): $($_.Exception.Message)" 'error' }
     }
   }
 
-  # Terukur 8 detik sampai qemu benar-benar hilang. Wait on verified ownership,
-  # not on every QEMU process on the machine.
+  # Poll the exact PIDs verified before stop. API unavailability after POST
+  # must not be treated as proof that those processes exited.
   $deadline = (Get-Date).AddSeconds(30)
-  while ((Get-Date) -lt $deadline -and (Get-WsmOwnedQemuMB) -gt 0) {
+  $remainingPids = @()
+  do {
+    $remainingPids = @($ownedPids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+    if ($remainingPids.Count -eq 0) { break }
     Start-Sleep -Milliseconds 500
-  }
+  } while ((Get-Date) -lt $deadline)
 
-  $afterOwned = Get-WsmOwnedQemuMB
-  $afterGlobal = Get-WsmQemuMB
-  if ($afterOwned -gt 0) {
-    Write-Log "runtime WSM terverifikasi masih hidup ($afterOwned MB) setelah 30s" 'error'
-  } elseif ($afterGlobal -gt 0) {
-    Write-Log "QEMU lain ($afterGlobal MB) masih berjalan; tidak diperlakukan sebagai runtime WSM" 'warn'
+  $afterOwnedMB = 0
+  if ($remainingPids.Count -gt 0) {
+    $remainingBytes = ($remainingPids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } | Measure-Object -Property WorkingSet64 -Sum).Sum
+    if ($remainingBytes) { $afterOwnedMB = [int][math]::Round($remainingBytes / 1MB) }
+    Write-Log "runtime WSM terverifikasi pid $($remainingPids -join ',') masih hidup ($afterOwnedMB MB) setelah 30s" 'error'
   }
-  return ($before - $afterOwned)
+  $afterGlobalMB = Get-WsmQemuMB
+  if ($remainingPids.Count -eq 0 -and $afterGlobalMB -gt 0) {
+    $remainingOwnedRealtime = @(Get-WsmQemuProcesses).Count
+    if ($remainingOwnedRealtime -eq 0) {
+      Write-Log "QEMU lain ($afterGlobalMB MB) masih berjalan; tidak diperlakukan sebagai runtime WSM" 'warn'
+    }
+  }
+  return ($beforeOwnedMB - $afterOwnedMB)
 }
 
 # `POST /api/vm/start` mengembalikan {ok, state:ready, ms} seketika, tetapi itu
@@ -963,6 +981,10 @@ function Invoke-GameMode {
   # "WSL is on" is decided by wsl.exe itself: `--list --running` never boots
   # anything, and vmmem* also belongs to Hyper-V / Sandbox / Docker.
   $running = Get-RunningDistros
+  if (Test-WslEnumerationFailed) {
+    Write-Log 'enumerasi distro awal gagal; lerd stop/graceful shutdown dilewati dan state tetap pending' 'error'
+    return
+  }
   $vmWasUp = ($running.Count -gt 0) -or ((Get-VmmemMB) -gt 0)
 
   if (-not $vmWasUp) {
@@ -1109,6 +1131,10 @@ function Invoke-GameMode {
   $State.pending = $false
   $State.at      = (Get-Date).ToString('o')
   Save-State $State
+  if ($script:Failed) {
+    Write-Log 'game mode: penyimpanan state final gagal; tidak membuka Launch' 'error'
+    return
+  }
 
   $memAfter = Get-MemInfo
   $deltaMB  = $memAfter.FreeMB - $memBefore.FreeMB
@@ -1148,6 +1174,24 @@ function Invoke-WorkMode {
     [switch]$NoVisualFX,
     [string[]]$Only
   )
+
+  $OnlyTokens = @()
+  if ($Only) { $OnlyTokens = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) }
+  if ($PSBoundParameters.ContainsKey('Only') -and (($OnlyTokens.Count -eq 0) -or (@($Only -split ',') | Where-Object { -not $_.Trim() }).Count -gt 0)) {
+    Write-Log '-Only diberikan tetapi kosong/tidak lengkap; nilai valid: lerd,tray,opencode,powerplan,visualfx,wsm' 'error'
+    return
+  }
+  $validOnlyTokens = @('lerd','tray','opencode','powerplan','visualfx','wsm')
+  foreach ($token in $OnlyTokens) {
+    if ($validOnlyTokens -notcontains $token) {
+      Write-Log "-Only token tidak dikenal: $token (valid: $($validOnlyTokens -join ','))" 'error'
+      return
+    }
+  }
+  if ($OnlyTokens -contains 'wsm' -and -not $WithWSM) {
+    Write-Log '-Only wsm membutuhkan --wsm/-WithWSM agar WSM tetap opt-in' 'error'
+    return
+  }
 
   $d = Resolve-Distro $State
   if (-not $d) { return }
@@ -1214,8 +1258,12 @@ function Invoke-WorkMode {
     Write-Log "distro tidak siap dalam ${BootTimeoutSec}s; coba 'wsl --shutdown' lalu ulangi" 'error'
     return
   }
+  if ($null -eq $r.ExitCode) {
+    Write-Log 'gagal membangunkan distro: exit code tidak tersedia (proses tidak selesai)' 'error'
+    return
+  }
   if ($r.ExitCode -ne 0) {
-    $detail = ($r.Err + $r.Out).Trim()
+    $detail = ([string]$r.Err + [string]$r.Out).Trim()
     Write-Log "gagal membangunkan distro (exit $($r.ExitCode)): $detail" 'error'
     return
   }
@@ -1436,6 +1484,10 @@ function Invoke-WorkMode {
   $State.pending = $false
   $State.at      = (Get-Date).ToString('o')
   Save-State $State
+  if ($script:Failed) {
+    Write-Log 'work mode: penyimpanan state final gagal; tidak menampilkan toast sukses' 'error'
+    return
+  }
 
   $workSummary = if ($IncludeLerd) { 'WSL + Lerd aktif. Selamat bekerja.' } else { 'WSL aktif (Lerd dilewati). Selamat bekerja.' }
   Show-Toast -Title 'Work mode' -Body $workSummary
@@ -1503,13 +1555,18 @@ function Invoke-Status {
     Write-Host '  tray Lerd     : mati' -ForegroundColor Green
   }
 
-  # Process check only, so this stays truthful even when wsmd is not listening.
-  $wsmMB = Get-WsmQemuMB
-  if ($wsmMB -gt 0) {
-    Write-Host ("  WSM runtime   : aktif ({0} MB)" -f $wsmMB) -ForegroundColor Yellow
+  # WSM runtime is reported only from verified ownership. Any other QEMU
+  # process is observational and must not be labelled as WSM.
+  $wsmOwnedMB = Get-WsmOwnedQemuMB
+  $wsmGlobalMB = Get-WsmQemuMB
+  if ($wsmOwnedMB -gt 0) {
+    Write-Host ("  WSM runtime   : aktif terverifikasi ({0} MB)" -f $wsmOwnedMB) -ForegroundColor Yellow
+  }
+  elseif ($wsmGlobalMB -gt 0) {
+    Write-Host ("  WSM runtime   : tidak terverifikasi (QEMU lain {0} MB)" -f $wsmGlobalMB) -ForegroundColor Yellow
   }
   else {
-    Write-Host '  WSM runtime   : mati' -ForegroundColor Green
+    Write-Host '  WSM runtime   : mati/tidak terverifikasi' -ForegroundColor Green
   }
 
   # Only probe inside WSL when *this* distro is already running. Checking vmmem

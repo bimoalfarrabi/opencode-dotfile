@@ -10,7 +10,8 @@
 - **work**: mem-boot distro WSL, menunggu systemd siap, menjalankan
   `lerd start`, memulihkan tray Lerd, mengembalikan power plan sebelumnya,
   mengembalikan efek visual ke *Let Windows choose what's best for my
-  computer*, dan **menyalakan kembali runtime WSM**.
+  computer*. Runtime WSM bersifat opt-in (`--wsm`/`-WithWSM`) dan tidak
+  dinyalakan secara default.
 
 `status` tidak pernah mem-boot WSL karena tugasnya hanya membaca laporan.
 Sementara `toggle` menjalankan lawan dari mode terakhir yang tercatat. State
