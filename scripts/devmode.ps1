@@ -1268,7 +1268,7 @@ function Invoke-WorkMode {
   # 6. Restore the plan that was active before game mode.
   if (-not $IncludePowerPlan) {
     Write-Log 'power plan restore dilewati (--no-powerplan)' 'ok'
-  } else { With no saved plan
+  } else {
   #    (work mode run on its own, never after a game mode) leave the current
   #    plan alone: forcing Balanced would be an unrequested change.
   if (-not $State.powerPlanWork) {
@@ -1283,12 +1283,13 @@ function Invoke-WorkMode {
   # 7. Visual effects back to the Windows default.
   if (-not $IncludeVisualFX) {
     Write-Log 'visual effects restore dilewati (--no-visualfx)' 'ok'
-  } else { The user asked for this
+  } else {
   #    explicitly rather than a saved-then-restored value, so a Custom setup is
   #    replaced here by design.
   if (Set-VisualFxSetting $FxLetWindowsChoose) {
     Write-Log "efek visual: Let Windows choose what's best for my computer" 'ok'
   }
+  } # end if IncludeVisualFX
 
   # 8. WSM runtime. Game mode stopped it to give the RAM back; start it again.
   #    The API answers {ok} immediately and the guest only reports ready after
@@ -1302,8 +1303,6 @@ function Invoke-WorkMode {
   $State.pending = $false
   $State.at      = (Get-Date).ToString('o')
   Save-State $State
-
-  } # end if IncludeVisualFX
 
   Show-Toast -Title 'Work mode' -Body 'WSL + Lerd aktif. Selamat bekerja.'
 }
