@@ -607,10 +607,20 @@ function Get-WsmQemuProcesses {
   $status = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 5
   if (-not $status -or -not $status.pid) { return @() }
   $installPrefix = $install.Root.TrimEnd('\') + '\'
-  return @(Get-Process -Id ([int]$status.pid) -ErrorAction SilentlyContinue | Where-Object {
-    if ($_.ProcessName -ne $WsmQemuName) { return $false }
-    try { $_.Path -and $_.Path.StartsWith($installPrefix, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
-  })
+  $candidate = Get-Process -Id ([int]$status.pid) -ErrorAction SilentlyContinue
+  if (-not $candidate -or $candidate.ProcessName -ne $WsmQemuName) { return @() }
+  try {
+    if (-not $candidate.Path -or -not $candidate.Path.StartsWith($installPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { return @() }
+    # Pin the process handle now and capture StartTime at snapshot time.
+    # Reading either later (or comparing two null StartTime getters) is not
+    # identity proof against PID reuse.
+    $null = $candidate.Handle
+    $candidateStartTime = $candidate.StartTime
+    if ($null -eq $candidateStartTime) { return @() }
+    $candidate | Add-Member -NotePropertyName DevmodeVerifiedStartTime -NotePropertyValue $candidateStartTime -Force
+    $candidate | Add-Member -NotePropertyName DevmodeHandleRetained -NotePropertyValue $true -Force
+  } catch { return @() }
+  return @($candidate)
 }
 
 function Get-WsmOwnedQemuMB {
@@ -724,17 +734,22 @@ function Stop-WsmRuntime {
     Write-Log "wsmd tidak reachable; $($ownedBefore.Count) proses QEMU terverifikasi milik WSM dihentikan langsung" 'warn'
     foreach ($proc in $ownedBefore) {
       try {
+        $snapshotStartTime = $proc.DevmodeVerifiedStartTime
+        $snapshotPath = $proc.Path
+        if (-not $proc.DevmodeHandleRetained -or $null -eq $snapshotStartTime -or [string]::IsNullOrWhiteSpace([string]$snapshotPath)) {
+          Write-Log "identitas proses pid $($proc.Id) tidak lengkap pada snapshot; tidak dihentikan" 'error'
+          continue
+        }
         $currentProc = Get-Process -Id $proc.Id -ErrorAction Stop
-        $sameIdentity = $false
-        try {
-          $sameIdentity = ($currentProc.ProcessName -eq $proc.ProcessName) -and ($currentProc.Path -eq $proc.Path) -and ($currentProc.StartTime -eq $proc.StartTime)
-        } catch { $sameIdentity = $false }
+        $currentStartTime = $null
+        try { $currentStartTime = $currentProc.StartTime } catch { $currentStartTime = $null }
+        $sameIdentity = ($currentProc.ProcessName -eq $proc.ProcessName) -and ($currentProc.Path -eq $snapshotPath) -and ($null -ne $currentStartTime) -and ($currentStartTime -eq $snapshotStartTime)
         if (-not $sameIdentity) {
           Write-Log "pid $($proc.Id) berubah setelah verifikasi snapshot; tidak dihentikan" 'error'
           continue
         }
-        # Prefer stopping through the originally verified process object/handle
-        # when PowerShell retained it; this binds the operation to that instance.
+        # Kill through the retained snapshot process object/handle, not a
+        # freshly resolved PID-only lookup.
         if ($proc.HasExited) { continue }
         $proc.Kill()
         $proc.WaitForExit(5000) | Out-Null
@@ -749,16 +764,19 @@ function Stop-WsmRuntime {
   # Poll the exact PIDs verified before stop. API unavailability after POST
   # must not be treated as proof that those processes exited.
   $deadline = (Get-Date).AddSeconds(30)
-  $remainingPids = @()
+  $remainingProcs = @()
   do {
-    $remainingPids = @($ownedPids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+    $remainingProcs = @($ownedBefore | Where-Object {
+      try { -not $_.HasExited } catch { $true }
+    })
+    $remainingPids = @($remainingProcs | ForEach-Object { [int]$_.Id })
     if ($remainingPids.Count -eq 0) { break }
     Start-Sleep -Milliseconds 500
   } while ((Get-Date) -lt $deadline)
 
   $afterOwnedMB = 0
   if ($remainingPids.Count -gt 0) {
-    $remainingBytes = ($remainingPids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } | Measure-Object -Property WorkingSet64 -Sum).Sum
+    $remainingBytes = ($remainingProcs | Measure-Object -Property WorkingSet64 -Sum).Sum
     if ($remainingBytes) { $afterOwnedMB = [int][math]::Round($remainingBytes / 1MB) }
     Write-Log "runtime WSM terverifikasi pid $($remainingPids -join ',') masih hidup ($afterOwnedMB MB) setelah 30s" 'error'
   }
@@ -771,6 +789,7 @@ function Stop-WsmRuntime {
       $replacementMB = if ($replacementBytes) { [int][math]::Round($replacementBytes / 1MB) } else { 0 }
       Write-Log "runtime WSM terverifikasi baru pid $($replacementPids -join ',') ($replacementMB MB) muncul setelah stop; penghentian tidak dianggap selesai" 'error'
       $afterOwnedMB = $replacementMB
+      return 0
     } elseif ($afterGlobalMB -gt 0) {
       Write-Log "QEMU lain ($afterGlobalMB MB) masih berjalan; tidak diperlakukan sebagai runtime WSM" 'warn'
     }
