@@ -7,8 +7,8 @@
          plan, drop visual effects to "best performance", optionally launch
          a game.
   work : boot the distro, wait for systemd, `lerd start`, restore the tray,
-         restore the previous power plan and the default visual effects,
-         start the WSM runtime again.
+         restore the previous power plan and the default visual effects.
+         WSM is opt-in only (-WithWSM / --wsm via wrapper).
   status : read-only report. Never boots WSL.
   toggle : the opposite of the last recorded mode.
   tune-wsl : add autoMemoryReclaim=gradual + sparseVhd=true to .wslconfig.
@@ -768,14 +768,17 @@ function Stop-WsmRuntime {
     if ($remainingOwnedRealtime.Count -gt 0) {
       $replacementPids = @($remainingOwnedRealtime | ForEach-Object { [int]$_.Id })
       $replacementBytes = ($remainingOwnedRealtime | Measure-Object -Property WorkingSet64 -Sum).Sum
-      $replacementMB = if ($remainingBytes) { [int][math]::Round($remainingBytes / 1MB) } else { 0 }
+      $replacementMB = if ($replacementBytes) { [int][math]::Round($replacementBytes / 1MB) } else { 0 }
       Write-Log "runtime WSM terverifikasi baru pid $($replacementPids -join ',') ($replacementMB MB) muncul setelah stop; penghentian tidak dianggap selesai" 'error'
       $afterOwnedMB = $replacementMB
     } elseif ($afterGlobalMB -gt 0) {
       Write-Log "QEMU lain ($afterGlobalMB MB) masih berjalan; tidak diperlakukan sebagai runtime WSM" 'warn'
     }
   }
-  return ($beforeOwnedMB - $afterOwnedMB)
+  if ($remainingPids.Count -gt 0 -or $afterOwnedMB -gt 0) {
+    return 0
+  }
+  return [math]::Max(0, $beforeOwnedMB - $afterOwnedMB)
 }
 
 # `POST /api/vm/start` mengembalikan {ok, state:ready, ms} seketika, tetapi itu
@@ -795,8 +798,23 @@ function Wait-WsmReady {
 }
 
 function Start-WsmRuntime {
+  $existingStatus = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 10
   if ((Get-WsmOwnedQemuMB) -gt 0) {
-    Write-Log 'runtime WSM sudah jalan'
+    if ($existingStatus -and $existingStatus.state -eq 'ready' -and $existingStatus.guest_connected) {
+      Write-Log 'runtime WSM sudah jalan dan guest terhubung' 'ok'
+      return
+    }
+    if ($existingStatus) {
+      Write-Log "runtime WSM sudah jalan tetapi belum siap guest (state=$($existingStatus.state))" 'warn'
+    } else {
+      Write-Log 'runtime WSM terverifikasi berjalan tetapi status guest tidak terverifikasi' 'warn'
+    }
+    $readyExisting = Wait-WsmReady $WsmTimeoutSec
+    if ($readyExisting -and $readyExisting.state -eq 'ready' -and $readyExisting.guest_connected) {
+      Write-Log "runtime WSM siap (working set $($readyExisting.working_set_mb) MB)" 'ok'
+      return
+    }
+    Write-Log 'runtime WSM belum siap setelah menunggu guest' 'error'
     return
   }
 
@@ -806,7 +824,7 @@ function Start-WsmRuntime {
   }
 
   $s = Invoke-WsmApi -Path '/api/vm/status' -ReadOnly -TimeoutSec 10
-  if ($s -and $s.state -eq 'ready') {
+  if ($s -and $s.state -eq 'ready' -and $s.guest_connected) {
     Write-Log 'runtime WSM sudah siap' 'ok'
     return
   }

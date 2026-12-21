@@ -42,7 +42,10 @@ Wrapper meneruskan semua argumen ke `pwsh` (PowerShell 7) dan jatuh ke
 | `devmode game` | Matikan tray + `lerd stop` + hentikan VM WSL + hentikan runtime macOS WSM + power plan High Performance + efek visual best performance |
 | `devmode work` | Boot distro + `lerd start` (default) + tray + cek bridge OpenCode + power plan sebelumnya + efek visual default Windows; WSM hanya dengan `--wsm` |
 | `devmode status` | Laporan baca-saja (mode terakhir, power plan, isi `.wslconfig`); tidak pernah boot WSL |
-| `devmode toggle`
+| `devmode toggle` | Jalankan lawan mode terakhir (game ↔ work) |
+| `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
+| `devmode defender` | Stop Defender real-time memindai folder game (butuh PowerShell admin) |
+| `devmode wsm` | Laporan baca-saja runtime WSM: instalasi, wsmd, app terdaftar, setelan, SSH guest |
 
 ### Work mode flags (baru, default ringan tanpa WSM)
 
@@ -72,10 +75,6 @@ Flags:
 Backward compat: `devmode work` lama tetap jalan, cuma tanpa WSM (user WSM jarang). Kalau butuh WSM, pakai `--wsm`.
 
 Flicker fix: helper WSM menekan progress secara lokal via `$ProgressPreference` agar tidak berkedip dan tetap kompatibel PowerShell 5.1/7.
- | Jalankan lawan mode terakhir (game ↔ work) |
-| `devmode tune-wsl` | Tambah `autoMemoryReclaim=gradual` + `sparseVhd=true` ke `.wslconfig` |
-| `devmode defender` | Stop Defender real-time memindai folder game (butuh PowerShell admin) |
-| `devmode wsm` | Laporan baca-saja runtime WSM: instalasi, wsmd, app terdaftar, setelan, SSH guest |
 
 Contoh:
 
