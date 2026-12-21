@@ -614,7 +614,9 @@ function Get-WsmQemuProcesses {
     # Pin the process handle now and capture StartTime at snapshot time.
     # Reading either later (or comparing two null StartTime getters) is not
     # identity proof against PID reuse.
-    $null = $candidate.Handle
+    $candidateHandle = $null
+    try { $candidateHandle = $candidate.get_Handle() } catch { $candidateHandle = $null }
+    if ($null -eq $candidateHandle -or $candidateHandle -eq [IntPtr]::Zero -or $candidateHandle -eq [IntPtr](-1)) { return @() }
     $candidateStartTime = $candidate.StartTime
     if ($null -eq $candidateStartTime) { return @() }
     $candidate | Add-Member -NotePropertyName DevmodeVerifiedStartTime -NotePropertyValue $candidateStartTime -Force
@@ -750,11 +752,19 @@ function Stop-WsmRuntime {
         }
         # Kill through the retained snapshot process object/handle, not a
         # freshly resolved PID-only lookup.
-        if ($proc.HasExited) { continue }
+        $snapshotHasExited = $null
+        try { $snapshotHasExited = $proc.HasExited } catch { $snapshotHasExited = $null }
+        if ($snapshotHasExited -eq $true) { continue }
+        if ($snapshotHasExited -ne $false) {
+          Write-Log "status HasExited pid $($proc.Id) tidak diketahui; tidak dihentikan" 'error'
+          continue
+        }
         $proc.Kill()
         $proc.WaitForExit(5000) | Out-Null
-        if (-not $proc.HasExited) {
-          Write-Log "gagal menghentikan QEMU WSM pid $($proc.Id): proses masih hidup setelah 5s" 'error'
+        $snapshotHasExitedAfterKill = $null
+        try { $snapshotHasExitedAfterKill = $proc.HasExited } catch { $snapshotHasExitedAfterKill = $null }
+        if ($snapshotHasExitedAfterKill -ne $true) {
+          Write-Log "gagal menghentikan QEMU WSM pid $($proc.Id): proses masih hidup/belum terkonfirmasi berhenti setelah 5s" 'error'
         }
       }
       catch { Write-Log "gagal menghentikan QEMU WSM pid $($proc.Id): $($_.Exception.Message)" 'error' }
