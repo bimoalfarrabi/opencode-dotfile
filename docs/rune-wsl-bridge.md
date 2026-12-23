@@ -44,6 +44,39 @@ Found paths untuk user `bimoh`:
 
 Jika auto-detect gagal, jalankan `FIND_EXE.ps1` untuk listing.
 
+#### Buka proyek WSL baru dari Windows (tanpa TUI)
+
+Daftar proyek di Rune adalah isi tabel `project` backend WSL
+(`GET /api/project`). Baris baru hanya terbit saat folder itu pernah
+diresolve/dibuatkan sesi di backend — folder yang baru dibuat di disk
+**tidak** otomatis muncul. `launch-rune-wsl.ps1` sekarang bisa
+mendaftarkannya langsung dari Windows (parameter opsional; tanpa
+parameter itu perilakunya persis seperti sebelumnya):
+
+```powershell
+# 1. Klik shortcut Desktop "OpenCode Rune (WSL Project)", atau:
+.\open-rune-wsl-project.bat                              # folder picker, mulai di \\wsl.localhost\<distro>\home\<user>\koding
+.\open-rune-wsl-project.bat /home/viasco/koding/wbs      # path Linux langsung
+
+# 2. Dari PowerShell (judul sesi bebas):
+.\launch-rune-wsl.ps1 -ProjectFolder /home/viasco/koding/satpam -Title "Satpam"
+.\launch-rune-wsl.ps1 -PromptFolder                      # picker saja, tanpa argumen path
+```
+
+Alurnya: path diterjemahkan ke Linux (`\\wsl.localhost\<distro>\home\...`
+→ `/home/...`; path `C:\...` ditolak karena backend WSL tidak bisa
+memakainya), lalu `GET /api/location?location[directory]=...`
+mendaftarkan proyek dan `POST /api/session` membuat sesi kosong di
+folder itu (auth Basic `opencode:<password bridge>`, sama seperti
+client Desktop). `-NoLaunch` melewati pembukaan Rune (untuk
+verifikasi/scripting). Folder yang sudah terdaftar hanya dibuatkan
+sesi baru.
+
+Karena `opencode-desktop.exe` tidak punya deep-link sesi dari luar,
+Rune dibuka normal — proyek + sesi barunya tinggal diklik di daftar.
+Bila Rune sudah terbuka sebelum shortcut dijalankan, tutup dulu lalu
+jalankan lagi agar daftar proyeknya segar.
+
 ### 5. Verifikasi
 - Task Manager: tidak ada 2 `opencode.exe` tambahan
 - Buka project via `\\wsl$\Ubuntu\home\viasco\...`

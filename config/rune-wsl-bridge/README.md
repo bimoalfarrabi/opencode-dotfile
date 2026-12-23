@@ -73,6 +73,27 @@ Script akan:
 - test `/api/info` dengan Bearer token
 - launch `opencode-desktop.exe` dengan env `OPENCODE_SERVER_URL` + `OPENCODE_SERVER_PASSWORD`
 
+### Buka proyek WSL baru dari Windows (tanpa TUI)
+
+Daftar proyek di Rune = tabel `project` backend (`GET /api/project`); folder
+baru di disk tidak otomatis muncul di sana. Daftarkan dari Windows:
+
+```powershell
+# picker folder Windows, mulai di \\wsl.localhost\<distro>\home\<user>\koding
+.\open-rune-wsl-project.bat
+# atau path Linux langsung
+.\open-rune-wsl-project.bat /home/viasco/koding/wbs
+# atau dari PowerShell dengan judul sesi bebas
+.\launch-rune-wsl.ps1 -ProjectFolder /home/viasco/koding/satpam -Title "Satpam"
+```
+
+Path UNC (`\\wsl.localhost\...`) diterjemahkan ke Linux; path `C:\...` ditolak
+(backend WSL tidak bisa memakainya). Launcher memanggil
+`GET /api/location?location[directory]=...` untuk register proyek, lalu
+`POST /api/session` untuk sesi kosong, kemudian membuka Rune. Tanpa
+`-ProjectFolder`/`-PromptFolder`, perilaku launcher tidak berubah.
+`-NoLaunch` melewati pembukaan Rune (verifikasi/scripting).
+
 Verifikasi setelah launch:
 - Tidak ada `opencode-cli.exe` kedua di Task Manager (bundled sidecar tidak spawn karena `explicit_env_url=true`)
 - Buka project via `\\wsl$\Ubuntu\home\...`
@@ -99,6 +120,7 @@ Rekomendasi: **keep tapi setx env yang sama** biar konsisten. Atau uninstall kal
 - File watcher lambat: karena `remote_files=true` read via HTTP, untuk repo besar masih ok tapi tidak se-instant native fs.
 
 ## File Bridge
-- `launch-rune-wsl.ps1` - launcher utama
+- `launch-rune-wsl.ps1` - launcher utama (+ opsi `-ProjectFolder`/`-PromptFolder`)
+- `open-rune-wsl-project.bat` - picker folder WSL + register proyek + sesi baru
 - `opencode.service` - systemd user service WSL
 - `.wslconfig.example` - contoh .wslconfig

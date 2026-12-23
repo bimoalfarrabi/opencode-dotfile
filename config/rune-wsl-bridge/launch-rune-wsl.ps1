@@ -2,7 +2,17 @@ param(
   [string]$WSL_DISTRO="",
   [string]$WSL_USER="viasco",
   [int]$Port=4096,
-  [string]$DesktopExe=""
+  [string]$DesktopExe="",
+  # --- Project bridge (optional) -------------------------------------------
+  # Leave -ProjectFolder empty for the plain daily launch (unchanged behavior).
+  # Give a WSL folder (Linux absolute path, or \\wsl.localhost\<distro>\...
+  # UNC path) and this script registers it on the WSL backend and creates a
+  # fresh session there before launching Rune. -PromptFolder opens the
+  # Windows folder picker starting inside WSL instead of taking a path.
+  [string]$ProjectFolder="",
+  [string]$Title="",
+  [switch]$PromptFolder,
+  [switch]$NoLaunch
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +38,10 @@ function Resolve-BridgeEnvPath {
 }
 
 $bridgeEnvPath = Resolve-BridgeEnvPath -Distro $WSL_DISTRO -User $WSL_USER
+# Remember the resolved distro (\\wsl.localhost\<distro>\home\...) so the
+# folder picker can start inside the right WSL filesystem.
+$distroParts = $bridgeEnvPath -split '\\'
+if ($distroParts.Count -gt 3 -and $distroParts[3]) { $WSL_DISTRO = $distroParts[3] }
 $bridgeLine = Get-Content -LiteralPath $bridgeEnvPath | Where-Object { $_ -match '^OPENCODE_SERVER_PASSWORD=' } | Select-Object -First 1
 if (-not $bridgeLine) { throw "OPENCODE_SERVER_PASSWORD not found in $bridgeEnvPath" }
 $token = $bridgeLine.Substring($bridgeLine.IndexOf('=') + 1).Trim()
@@ -59,5 +73,89 @@ if (-not $exe) {
   exit 1
 }
 Write-Host "Found: $exe" -ForegroundColor Green
+
+# --- Project bridge helpers -------------------------------------------------
+# Translate a Windows-side folder selection into the Linux path the backend
+# understands. Accepts:
+#   /home/viasco/koding/wbs                         (already Linux)
+#   \\wsl.localhost\<distro>\home\viasco\koding\wbs  (WSL UNC)
+#   \\wsl$\<distro>\home\viasco\koding\wbs
+# Anything else (e.g. C:\...) is rejected: the WSL backend cannot use it.
+function ConvertTo-LinuxPath {
+  param([string]$Path)
+  if ([string]::IsNullOrWhiteSpace($Path)) { throw "Empty ProjectFolder." }
+  $p = $Path.Trim()
+  if ($p.StartsWith('/')) { return ($p -replace '//', '/') }
+  if ($p -match '^\\\\(wsl\.localhost|wsl\$)\\[^\\]+\\(.+)$') {
+    $rest = ($Matches[2] -replace '\\', '/')
+    return "/$rest"
+  }
+  throw "ProjectFolder must be a Linux path or a \\wsl.localhost\<distro>\... path. Got: $p"
+}
+
+# Open the Windows folder picker already inside WSL (~/koding by default),
+# so picking a project feels like browsing the backend directly.
+function Select-WslProjectFolder {
+  param([string]$Distro, [string]$User)
+  Add-Type -AssemblyName System.Windows.Forms
+  $uncRoot = "\\wsl.localhost\$Distro\home\$User\koding"
+  $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+  $dialog.Description = "Pick a project folder inside WSL"
+  $dialog.ShowNewFolderButton = $false
+  if (Test-Path -LiteralPath $uncRoot) { $dialog.SelectedPath = $uncRoot }
+  if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+    return $dialog.SelectedPath
+  }
+  return $null
+}
+
+function Invoke-Backend {
+  param([string]$Method, [string]$Path, $Body = $null)
+  $headers = @{
+    Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:$token"))
+    Accept = "application/json"
+  }
+  $params = @{ Method = $Method; Uri = "$serverUrl$Path"; Headers = $headers; UseBasicParsing = $true }
+  if ($null -ne $Body) {
+    $params.ContentType = "application/json"
+    $params.Body = ($Body | ConvertTo-Json -Depth 6 -Compress)
+  }
+  Invoke-RestMethod @params
+}
+
+# --- Project bridge: register folder + create session on the backend -------
+# /api/location resolves (and registers) the project for a directory;
+# /api/session then creates a session at that location. Both need Basic
+# auth ("opencode:<bridge password>"), same as the desktop client.
+if ($PromptFolder -and -not $ProjectFolder) {
+  $picked = Select-WslProjectFolder -Distro $WSL_DISTRO -User $WSL_USER
+  if (-not $picked) {
+    Write-Host "No folder picked; launching Rune without a new project." -ForegroundColor Yellow
+  } else {
+    $ProjectFolder = $picked
+  }
+}
+
+if ($ProjectFolder) {
+  $linuxDir = ConvertTo-LinuxPath -Path $ProjectFolder
+  Write-Host "Project folder (Linux): $linuxDir" -ForegroundColor Cyan
+
+  $locParam = "location[directory]=" + [uri]::EscapeDataString($linuxDir)
+  $resolved = Invoke-Backend -Method GET -Path "/api/location?$locParam"
+  Write-Host "Registered project $($resolved.project.id) at $($resolved.project.canonical)" -ForegroundColor Green
+
+  $sessionTitle = if ($Title) { $Title } else { Split-Path $linuxDir -Leaf }
+  $sessionBody = @{ location = @{ directory = $linuxDir }; title = $sessionTitle }
+  $created = Invoke-Backend -Method POST -Path "/api/session" -Body $sessionBody
+  $newSession = $created.data
+  if (-not $newSession) { $newSession = $created }
+  Write-Host "Created session $($newSession.id) in $($newSession.location.directory)" -ForegroundColor Green
+  Write-Host "Open Rune and pick that session from the project list." -ForegroundColor DarkGray
+}
+
+if ($NoLaunch) {
+  Write-Host "NoLaunch set; not starting Rune." -ForegroundColor Yellow
+  exit 0
+}
 Start-Process -FilePath $exe -Environment @{OPENCODE_SERVER_URL=$serverUrl; OPENCODE_SERVER_PASSWORD=$token}
 Write-Host "Launched with WSL backend $serverUrl" -ForegroundColor Green

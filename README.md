@@ -397,7 +397,9 @@ bridge ini memaksa Desktop connect ke server WSL `0.0.0.0:4096` fixed port.
 
 **Isi:** `config/rune-wsl-bridge/` — `opencode.service` (systemd user, fixed 4096),
 `launch-rune-wsl.bat` (no pause, `WindowStyle=7` Minimized, fast path
-`ai.opencode.desktop`), `launch-rune-wsl.ps1`, `launch-rune-wsl-hidden.vbs`
+`ai.opencode.desktop`), `launch-rune-wsl.ps1`, `open-rune-wsl-project.bat`
+(pilih folder WSL dari Windows → register + sesi baru di backend),
+`launch-rune-wsl-hidden.vbs`
 (zero console), `install-shortcut.ps1` (modes `wrapper|inject|global|both|uninstall`),
 `FIND_EXE.ps1`, zip bundle, plus `README.md` & `SETUP_WINDOWS.md`.
 
@@ -439,6 +441,14 @@ cd $env:USERPROFILE\Documents\rune-wsl-bridge
 # atau
 powershell -ExecutionPolicy Bypass -File .\install-shortcut.ps1 -Mode wrapper
 ```
+
+**Buka proyek WSL baru dari Windows:** daftar proyek Rune = tabel `project`
+backend (`GET /api/project`); folder baru di disk tidak otomatis muncul.
+Daftarkan dari Windows tanpa TUI: `.\open-rune-wsl-project.bat` (picker mulai
+di `\\wsl.localhost\<distro>\home\<user>\koding`) atau
+`.\open-rune-wsl-project.bat /home/viasco/koding/wbs`. Launcher menerjemahkan
+path UNC → Linux, memanggil `GET /api/location` (register) + `POST /api/session`
+(sesi kosong), lalu membuka Rune. Detail: `docs/rune-wsl-bridge.md`.
 
 **Known issues & fix:**
 
