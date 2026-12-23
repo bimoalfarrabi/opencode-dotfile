@@ -157,5 +157,27 @@ if ($NoLaunch) {
   Write-Host "NoLaunch set; not starting Rune." -ForegroundColor Yellow
   exit 0
 }
-Start-Process -FilePath $exe -Environment @{OPENCODE_SERVER_URL=$serverUrl; OPENCODE_SERVER_PASSWORD=$token}
+$envVars = @{ OPENCODE_SERVER_URL = $serverUrl; OPENCODE_SERVER_PASSWORD = $token }
+$sp = Get-Command Start-Process
+if ($sp.Parameters.ContainsKey('Environment')) {
+  # PowerShell 7+: pass per-process env without touching the session env.
+  Start-Process -FilePath $exe -Environment $envVars
+} else {
+  # Windows PowerShell 5.1 has no -Environment parameter: temporarily set
+  # the process env vars, launch, then restore the previous values. The
+  # child inherits its environment at CreateProcess time, so this is safe.
+  $backup = @{}
+  foreach ($k in $envVars.Keys) {
+    $backup[$k] = [Environment]::GetEnvironmentVariable($k, 'Process')
+    [Environment]::SetEnvironmentVariable($k, $envVars[$k], 'Process')
+  }
+  try {
+    Start-Process -FilePath $exe
+  } finally {
+    foreach ($k in $envVars.Keys) {
+      if ($null -eq $backup[$k]) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') }
+      else { [Environment]::SetEnvironmentVariable($k, $backup[$k], 'Process') }
+    }
+  }
+}
 Write-Host "Launched with WSL backend $serverUrl" -ForegroundColor Green
