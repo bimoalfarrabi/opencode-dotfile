@@ -222,7 +222,16 @@ function PSConsoleHostReadLine {
 
 # ---- zoxide (smart cd) ----
 if (Get-Command zoxide -ErrorAction SilentlyContinue) {
-    Invoke-Expression (& { (zoxide init powershell | Out-String) })
+    # WinGet Links\*.exe is a user-created symlink; from some process trees
+    # (e.g. Windows Terminal launched via PowerToys Run) Windows rejects it as an
+    # "untrusted mount point". Resolve the real exe in Packages\ and call that.
+    try {
+        $zoxideItem = Get-Item -LiteralPath (Get-Command zoxide).Source -Force
+        $zoxideExe = if ($zoxideItem.LinkType -eq 'SymbolicLink' -and $zoxideItem.Target) { $zoxideItem.Target } else { $zoxideItem.FullName }
+        Invoke-Expression (& { (& $zoxideExe init powershell | Out-String) })
+    } catch {
+        Write-Warning "zoxide init skipped: $($_.Exception.Message)"
+    }
 }
 
 # ---- atuin (shell history) ----
