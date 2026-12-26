@@ -119,9 +119,9 @@ opencode-dotfile/
 │   ├── package.json              # dependensi plugin (opencode-ai, caveman, oh-my-openagent, openrtk)
 │   ├── antislop/                 # → ~/.config/antislop/ (Linux) atau %APPDATA%\antislop\ (Windows)
 │   ├── themes/                   # tema TUI (catppuccin-mocha-transparent, dokumen v2)
-│   └── skills/                   # 70 skill (termasuk superpowers yang di-vendor)
-├── agents-skills/                # → ~/.agents/skills/ (75 skill)
-├── claude-skills/                # → ~/.claude/skills/ (11 skill)
+│   └── skills/                   # 71 skill (termasuk superpowers yang di-vendor)
+├── agents-skills/                # → ~/.agents/skills/ (76 skill)
+├── claude-skills/                # → ~/.claude/skills/ (12 skill)
 ├── lerd/                         # Lerd di WSL2
 │   ├── README.md                 # setup lengkap + revert
 │   ├── DIAGNOSIS.md              # catatan debug historis Flatpak/WSLg
@@ -600,7 +600,7 @@ dari env, `service.json`, atau auth store, dan tidak pernah di-print.
 Skill dikelompokkan per direktori sumber. OpenCode menautkan direktori itu secara
 otomatis; `skills.paths` menambahkan open-design dan agents.
 
-#### `config/skills/`: 70 skill (inti + superpowers yang di-vendor)
+#### `config/skills/`: 71 skill (inti + superpowers yang di-vendor)
 
 Kategori kerja:
 
@@ -618,7 +618,8 @@ Kategori kerja:
   improve-animations, motion-design, ui-ux-pro-max, apple-design,
   mobile-android-design
 - **Backend/stack**: laravel-specialist, vue-best-practices, svelte-code-writer,
-  android-clean-architecture, vercel-react-best-practices
+  android-clean-architecture, vercel-react-best-practices, right-tool
+  (pemilihan stack untuk proyek greenfield)
 - **Infra/ops**: ci-cd-and-automation, git-workflow-and-versioning,
   finishing-a-development-branch, performance-optimization,
   observability-and-instrumentation, shipping-and-launch, seo-audit,
@@ -632,7 +633,7 @@ Kategori kerja:
   browser-testing-with-devtools, oh-my-opencode-slim, writing-skills,
   improve-animations, planning-and-task-breakdown
 
-#### `agents-skills/`: 75 skill (subset terluas, dari `~/.agents/skills`)
+#### `agents-skills/`: 76 skill (subset terluas, dari `~/.agents/skills`)
 
 Semua di atas **plus** daftar tambahan berikut, yaitu yang tidak ada di
 `config/skills/`:
@@ -649,9 +650,10 @@ Semua di atas **plus** daftar tambahan berikut, yaitu yang tidak ada di
 - **Kualitas output**: full-output-enforcement
 - **Interviewing**: grill-me
 
-#### `claude-skills/`: 11 skill (kompatibel Claude)
+#### `claude-skills/`: 12 skill (kompatibel Claude)
 
-antislop (6), codebase-memory, code-research, explore, feature-research, graphify
+antislop (6), codebase-memory, code-research, explore, feature-research, graphify,
+right-tool
 
 > Karena `agents-skills/` dan `config/skills/` saling tumpang tindih (sumber
 > sama, nama sama), OpenCode hanya memuat sekali per nama. Repo menyimpan
