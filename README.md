@@ -12,8 +12,9 @@ konfigurasi, skill, dan wiring plugin. Renderer kecil dan script setup per-OS
 menyalin semuanya ke direktori discovery OpenCode di masing-masing mesin,
 sekaligus mengganti path absolut sesuai sistem operasi.
 
-> Update terakhir: [docs/rune-wsl-bridge.md](docs/rune-wsl-bridge.md)
-> (Rune WSL Bridge 4096 fixed + MCP ChildProcess.spawn fix + shortcut inject). Sebelumnya:
+> Update terakhir: [docs/update-2026-12-26.md](docs/update-2026-12-26.md)
+> (Argus MCP task manager Windows via WSLInterop). Sebelumnya:
+> [docs/rune-wsl-bridge.md](docs/rune-wsl-bridge.md) (Rune WSL Bridge 4096 fixed + MCP ChildProcess.spawn fix + shortcut inject),
 > [docs/update-2026-12-07.md](docs/update-2026-12-07.md) (Node dikelola lerd, nvm pensiun),
 > [docs/update-2026-12-02.md](docs/update-2026-12-02.md) (Node 24.23, rea 7, OpenDesign 0.27.3 + systemd).
 
@@ -167,7 +168,8 @@ opencode-dotfile/
 │   ├── omo-slim.md               # preset agent/model oh-my-opencode-slim: peran + cara ganti model
 │   ├── devmode.md                # devmode (work/game): perintah, flag, log, batasan, tune-wsl
 │   ├── update-2026-12-02.md      # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3
-│   └── update-2026-12-07.md      # catatan migrasi Node ke lerd (nvm pensiun)
+│   ├── update-2026-12-07.md      # catatan migrasi Node ke lerd (nvm pensiun)
+│   └── update-2026-12-26.md      # catatan update Argus MCP (task manager Windows via WSLInterop)
 ├── open-design/                  # di-clone saat setup, di-git-ignore
 ├── secrets.env.example           # salin ke secrets.env (git-ignored), isi API key
 ├── setup-linux.sh                # bash: prereqs, tautkan asset, render, clone+build open-design, secrets
