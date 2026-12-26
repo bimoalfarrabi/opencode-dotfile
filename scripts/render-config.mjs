@@ -20,6 +20,10 @@
  *                           Windows-mounted path, resolved via /mnt/c)
  *   {{ARGUS_MCP_BIN}}    -> argus.exe (Argus task manager MCP; WSL only — the
  *                           Windows-mounted path, resolved via /mnt/c)
+ *   {{SWIFTDL_MCP_BIN}}  -> swiftdl-app.exe (SwiftDL download manager; WSL
+ *                           only — the Windows-mounted path, resolved via /mnt/c)
+ *   {{SWIFTDL_MCP_SCRIPT}} -> scripts/swiftdl-mcp.mjs (Node MCP bridge that
+ *                           talks to SwiftDL's local API and decodes chunked replies)
  *
  * {env:VAR} placeholders are passed through unchanged — OpenCode resolves them
  * from the environment at runtime, which the setup scripts populate from
@@ -284,6 +288,28 @@ function resolveArgusBin() {
 }
 const ARGUS_MCP_BIN = resolveArgusBin();
 
+// swiftdl MCP: SwiftDL is a Windows download manager installed per-user at
+// %LOCALAPPDATA%\SwiftDL\swiftdl-app.exe (Program Files as fallback).
+// `swiftdl-app.exe --mcp` is the stdio MCP server that queues downloads into
+// the running SwiftDL app; from WSL it is reachable through /mnt/c and executed
+// via WSLInterop. Empty renders the server disabled. Override via
+// SWIFTDL_MCP_BIN. See docs/swiftdl.md.
+function resolveSwiftdlBin() {
+  if (process.env.SWIFTDL_MCP_BIN) return process.env.SWIFTDL_MCP_BIN;
+  if (process.platform !== "linux") return "";
+  const candidates = [join("/mnt/c/Program Files/SwiftDL", "swiftdl-app.exe")];
+  try {
+    for (const name of readdirSync("/mnt/c/Users")) {
+      candidates.push(join("/mnt/c/Users", name, "AppData", "Local", "SwiftDL", "swiftdl-app.exe"));
+    }
+  } catch {
+    // /mnt/c not mounted (non-WSL Linux) — SwiftDL is a Windows app
+  }
+  return candidates.find((c) => existsSync(c)) || "";
+}
+const SWIFTDL_MCP_BIN = resolveSwiftdlBin();
+const SWIFTDL_MCP_SCRIPT = join(REPO, "scripts", "swiftdl-mcp.mjs");
+
 // ---- Which config dir? ----------------------------------------------------
 // Windows: %USERPROFILE%\.config\opencode  (same logical location as Linux ~/.config/opencode)
 const CONFIG_DIR = process.env.OPENCODE_CONFIG_DIR
@@ -312,6 +338,8 @@ const rendered0 = template
   .replaceAll("{{PDFCRAFT_MCP_BIN}}", escapeJsonPath(PDFCRAFT_MCP_BIN))
   .replaceAll("{{SOUNDCRAFT_MCP_BIN}}", escapeJsonPath(SOUNDCRAFT_MCP_BIN))
   .replaceAll("{{ARGUS_MCP_BIN}}", escapeJsonPath(ARGUS_MCP_BIN))
+  .replaceAll("{{SWIFTDL_MCP_BIN}}", escapeJsonPath(SWIFTDL_MCP_BIN))
+  .replaceAll("{{SWIFTDL_MCP_SCRIPT}}", escapeJsonPath(SWIFTDL_MCP_SCRIPT))
   .replaceAll("{{CODEGRAPH_BIN}}", escapeJsonPath(CODEGRAPH_BIN))
   .replaceAll("{{LERD_BIN}}", escapeJsonPath(LERD_BIN))
   .replaceAll("{{RUST_ANYTHING_BIN}}", escapeJsonPath(RUST_ANYTHING_BIN))
@@ -347,6 +375,7 @@ if (!FILMCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "filmcraft");
 if (!PDFCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "pdfcraft");
 if (!SOUNDCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "soundcraft");
 if (!ARGUS_MCP_BIN) _r = disableIfEmpty(_r, "argus");
+if (!SWIFTDL_MCP_BIN) _r = disableIfEmpty(_r, "swiftdl");
 
 if (!CODEGRAPH_BIN) _r = disableIfEmpty(_r, "codegraph");
 else _r = enableIfExists(_r, "codegraph");
@@ -411,6 +440,7 @@ console.log(`  FILMCRAFT_BIN   = ${FILMCRAFT_MCP_BIN || "(unset — filmcraft MC
 console.log(`  PDFCRAFT_BIN    = ${PDFCRAFT_MCP_BIN || "(unset — pdfcraft MCP disabled)"}`);
 console.log(`  SOUNDCRAFT_BIN  = ${SOUNDCRAFT_MCP_BIN || "(unset — soundcraft MCP disabled)"}`);
 console.log(`  ARGUS_MCP_BIN   = ${ARGUS_MCP_BIN || "(unset — argus MCP disabled)"}`);
+console.log(`  SWIFTDL_MCP_BIN = ${SWIFTDL_MCP_BIN || "(unset — swiftdl MCP disabled)"}`);
 console.log(`  OPENCODE_CONFIG = ${out}`);
 if (!existsSync(OPEN_DESIGN_DIR)) {
   console.warn(`WARN: OPEN_DESIGN_DIR does not exist: ${OPEN_DESIGN_DIR}`);
@@ -435,6 +465,9 @@ if (SOUNDCRAFT_MCP_BIN && !existsSync(SOUNDCRAFT_MCP_BIN)) {
 }
 if (ARGUS_MCP_BIN && !existsSync(ARGUS_MCP_BIN)) {
   console.warn(`WARN: argus MCP binary not found: ${ARGUS_MCP_BIN} — install Argus on Windows (see docs/argus.md)`);
+}
+if (SWIFTDL_MCP_BIN && !existsSync(SWIFTDL_MCP_BIN)) {
+  console.warn(`WARN: swiftdl MCP binary not found: ${SWIFTDL_MCP_BIN} — install SwiftDL on Windows (see docs/swiftdl.md)`);
 }
 if (REA_GHIDRA_DIR && !existsSync(REA_GHIDRA_DIR)) {
   console.warn(`WARN: REA_GHIDRA_DIR does not exist: ${REA_GHIDRA_DIR}`);

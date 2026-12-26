@@ -45,6 +45,17 @@
       ],
       "enabled": true
     },
+    "swiftdl": {
+      "type": "local",
+      "command": [
+        "{{NODE_BIN}}",
+        "{{SWIFTDL_MCP_SCRIPT}}"
+      ],
+      "environment": {
+        "SWIFTDL_EXE": "{{SWIFTDL_MCP_BIN}}"
+      },
+      "enabled": true
+    },
     "headroom": {
       "enabled": false,
       "type": "local",
