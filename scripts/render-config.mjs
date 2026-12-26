@@ -18,6 +18,8 @@
  *   {{WEB_SEARCH_MCP_DIR}} -> web-search MCP checkout (dist/index.js)
  *   {{COMPASS_MCP_BIN}}  -> compass-mcp.exe (Compass browser MCP; WSL only — the
  *                           Windows-mounted path, resolved via /mnt/c)
+ *   {{ARGUS_MCP_BIN}}    -> argus.exe (Argus task manager MCP; WSL only — the
+ *                           Windows-mounted path, resolved via /mnt/c)
  *
  * {env:VAR} placeholders are passed through unchanged — OpenCode resolves them
  * from the environment at runtime, which the setup scripts populate from
@@ -261,6 +263,27 @@ const FILMCRAFT_MCP_BIN = process.env.FILMCRAFT_MCP_BIN || resolveCraftCliBin("F
 const PDFCRAFT_MCP_BIN = process.env.PDFCRAFT_MCP_BIN || resolveCraftCliBin("PdfCraft", "pdfcraft-cli.exe");
 const SOUNDCRAFT_MCP_BIN = process.env.SOUNDCRAFT_MCP_BIN || resolveCraftCliBin("SoundCraft", "soundcraft-cli.exe");
 
+// argus MCP: Argus is a Windows task manager; argus.exe ships at
+// C:\Program Files\Argus\argus.exe (or per-user under %LOCALAPPDATA%\Programs).
+// `argus.exe --mcp` is a stdio bridge to the running Argus instance (read-only
+// queries); from WSL it is reachable through /mnt/c and executed via
+// WSLInterop. Empty renders the server disabled. Override via ARGUS_MCP_BIN.
+// See docs/argus.md.
+function resolveArgusBin() {
+  if (process.env.ARGUS_MCP_BIN) return process.env.ARGUS_MCP_BIN;
+  if (process.platform !== "linux") return "";
+  const candidates = [join("/mnt/c/Program Files/Argus", "argus.exe")];
+  try {
+    for (const name of readdirSync("/mnt/c/Users")) {
+      candidates.push(join("/mnt/c/Users", name, "AppData", "Local", "Programs", "Argus", "argus.exe"));
+    }
+  } catch {
+    // /mnt/c not mounted (non-WSL Linux) — Argus is a Windows app
+  }
+  return candidates.find((c) => existsSync(c)) || "";
+}
+const ARGUS_MCP_BIN = resolveArgusBin();
+
 // ---- Which config dir? ----------------------------------------------------
 // Windows: %USERPROFILE%\.config\opencode  (same logical location as Linux ~/.config/opencode)
 const CONFIG_DIR = process.env.OPENCODE_CONFIG_DIR
@@ -288,6 +311,7 @@ const rendered0 = template
   .replaceAll("{{FILMCRAFT_MCP_BIN}}", escapeJsonPath(FILMCRAFT_MCP_BIN))
   .replaceAll("{{PDFCRAFT_MCP_BIN}}", escapeJsonPath(PDFCRAFT_MCP_BIN))
   .replaceAll("{{SOUNDCRAFT_MCP_BIN}}", escapeJsonPath(SOUNDCRAFT_MCP_BIN))
+  .replaceAll("{{ARGUS_MCP_BIN}}", escapeJsonPath(ARGUS_MCP_BIN))
   .replaceAll("{{CODEGRAPH_BIN}}", escapeJsonPath(CODEGRAPH_BIN))
   .replaceAll("{{LERD_BIN}}", escapeJsonPath(LERD_BIN))
   .replaceAll("{{RUST_ANYTHING_BIN}}", escapeJsonPath(RUST_ANYTHING_BIN))
@@ -322,6 +346,7 @@ if (!COMPASS_MCP_BIN) _r = disableIfEmpty(_r, "compass");
 if (!FILMCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "filmcraft");
 if (!PDFCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "pdfcraft");
 if (!SOUNDCRAFT_MCP_BIN) _r = disableIfEmpty(_r, "soundcraft");
+if (!ARGUS_MCP_BIN) _r = disableIfEmpty(_r, "argus");
 
 if (!CODEGRAPH_BIN) _r = disableIfEmpty(_r, "codegraph");
 else _r = enableIfExists(_r, "codegraph");
@@ -385,6 +410,7 @@ console.log(`  COMPASS_MCP_BIN = ${COMPASS_MCP_BIN || "(unset — compass MCP di
 console.log(`  FILMCRAFT_BIN   = ${FILMCRAFT_MCP_BIN || "(unset — filmcraft MCP disabled)"}`);
 console.log(`  PDFCRAFT_BIN    = ${PDFCRAFT_MCP_BIN || "(unset — pdfcraft MCP disabled)"}`);
 console.log(`  SOUNDCRAFT_BIN  = ${SOUNDCRAFT_MCP_BIN || "(unset — soundcraft MCP disabled)"}`);
+console.log(`  ARGUS_MCP_BIN   = ${ARGUS_MCP_BIN || "(unset — argus MCP disabled)"}`);
 console.log(`  OPENCODE_CONFIG = ${out}`);
 if (!existsSync(OPEN_DESIGN_DIR)) {
   console.warn(`WARN: OPEN_DESIGN_DIR does not exist: ${OPEN_DESIGN_DIR}`);
@@ -406,6 +432,9 @@ if (PDFCRAFT_MCP_BIN && !existsSync(PDFCRAFT_MCP_BIN)) {
 }
 if (SOUNDCRAFT_MCP_BIN && !existsSync(SOUNDCRAFT_MCP_BIN)) {
   console.warn(`WARN: soundcraft MCP binary not found: ${SOUNDCRAFT_MCP_BIN} — install SoundCraft on Windows (see docs/artcraft.md)`);
+}
+if (ARGUS_MCP_BIN && !existsSync(ARGUS_MCP_BIN)) {
+  console.warn(`WARN: argus MCP binary not found: ${ARGUS_MCP_BIN} — install Argus on Windows (see docs/argus.md)`);
 }
 if (REA_GHIDRA_DIR && !existsSync(REA_GHIDRA_DIR)) {
   console.warn(`WARN: REA_GHIDRA_DIR does not exist: ${REA_GHIDRA_DIR}`);

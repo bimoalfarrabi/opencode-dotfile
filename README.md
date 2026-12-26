@@ -29,12 +29,13 @@ sekaligus mengganti path absolut sesuai sistem operasi.
 8. [Compass](#compass)
 9. [Bruno](#bruno)
 10. [ArtCraft](#artcraft-filmpdfsoundcraft)
-11. [Rune WSL Bridge](#rune-wsl-bridge)
-12. [oh-my-opencode-slim](#oh-my-opencode-slim)
-13. [Inventaris](#inventaris)
-14. [Di luar repo](#di-luar-repo)
-15. [Usage dan spend](#usage-dan-spend)
-16. [Keamanan](#keamanan)
+11. [Argus](#argus)
+12. [Rune WSL Bridge](#rune-wsl-bridge)
+13. [oh-my-opencode-slim](#oh-my-opencode-slim)
+14. [Inventaris](#inventaris)
+15. [Di luar repo](#di-luar-repo)
+16. [Usage dan spend](#usage-dan-spend)
+17. [Keamanan](#keamanan)
 
 ## Mulai cepat
 
@@ -162,6 +163,7 @@ opencode-dotfile/
 │   ├── compass.md                # browser Compass Windows via WSLInterop: 35 tool, wizard, batasan
 │   ├── bruno.md                  # Bruno MCP (@usebruno/mcp): 17 tool, mode bebas, batasan WSL
 │   ├── artcraft.md               # FilmCraft/PdfCraft/SoundCraft Windows via WSLInterop: 17+217+17 tool, headless vs bridge
+│   ├── argus.md                  # task manager Argus Windows via WSLInterop: 10 tool baca metrik, proses, history
 │   ├── omo-slim.md               # preset agent/model oh-my-opencode-slim: peran + cara ganti model
 │   ├── devmode.md                # devmode (work/game): perintah, flag, log, batasan, tune-wsl
 │   ├── update-2026-12-02.md      # catatan update Node 24.23 / rea 7 / OpenDesign 0.27.3
@@ -183,8 +185,8 @@ opencode-dotfile/
   secret**:
   - `{{OPEN_DESIGN_DIR}}`, `{{AGENTS_SKILLS}}`, `{{HEADROOM_BIN}}`,
     `{{REA_GHIDRA_DIR}}`, `{{REA_JAVA_HOME}}`, `{{WEB_SEARCH_MCP_DIR}}`,
-    `{{OBSCURA_BIN}}` adalah token path. Semuanya diganti saat render, dan bisa
-    di-override lewat env var bernama sama.
+    `{{OBSCURA_BIN}}`, `{{ARGUS_MCP_BIN}}` adalah token path. Semuanya diganti
+    saat render, dan bisa di-override lewat env var bernama sama.
   - Semua API key berupa placeholder `{env:VAR}` yang di-resolve OpenCode saat
     runtime.
 - `scripts/render-config.mjs` mengganti token dengan path asli sesuai OS yang
@@ -388,6 +390,29 @@ PdfCraft butuh path gaya Windows (`C:\...`) untuk membuka file — path
 Detail lengkap (17 + 217 + 17 tool, mode headless vs bridge, cara verifikasi):
 [docs/artcraft.md](docs/artcraft.md).
 
+## Argus
+
+Task manager [Argus](https://argustask.com) (Windows) menyertakan MCP server
+stdio lewat `argus.exe --mcp`. Prosesnya tanpa window, read-only, dan menjawab
+query dari data yang diukur instance Argus yang sedang berjalan — kondisi
+CPU/memori/disk/network/GPU sekarang, daftar proses, riwayat pemakaian,
+service, dan startup item. Dari WSL exe-nya dieksekusi langsung lewat
+WSLInterop, pola yang sama dengan Compass.
+
+```sh
+opencode mcp add argus --global -- "/mnt/c/Program Files/Argus/argus.exe" --mcp
+```
+
+Di repo ini wiring-nya lewat token `{{ARGUS_MCP_BIN}}`: renderer memeriksa
+`C:\Program Files\Argus\argus.exe` lalu meng-glob
+`/mnt/c/Users/*/AppData/Local/Programs/Argus/argus.exe`, dan server di-render
+nonaktif bila exe tidak ditemukan. Syaratnya: Argus sedang berjalan di Windows
+dan setting **Settings → AI access → Allow AI clients** aktif. Setelah config
+berubah, jalankan `opencode reload` agar MCP baru termuat di server yang
+berjalan.
+
+Detail lengkap (10 tool, batasan, cara verifikasi): [docs/argus.md](docs/argus.md).
+
 ## Rune WSL Bridge
 
 OpenCode Desktop Rune (Rust, `packages/desktop`) di Windows biasanya spawn
@@ -539,6 +564,7 @@ Terdaftar di `config/opencode.json.template.mcp`.
 | **filmcraft** | local (WSL→Windows) | aktif | Editor video FilmCraft Windows via WSLInterop (`filmcraft-cli.exe mcp`, token `{{FILMCRAFT_MCP_BIN}}`): 17 tool engine command (undoable), inspect proyek/sequence, import media, render frame/preview. Headless secara default; `ui_*` butuh mode bridge. Nonaktif otomatis bila exe tidak ditemukan. `NotFound` bila path Windows tidak ada saat boot — sama seperti compass. Detail: [docs/artcraft.md](docs/artcraft.md). |
 | **pdfcraft** | local (WSL→Windows) | aktif | Editor PDF PdfCraft Windows via WSLInterop (`pdfcraft-cli.exe mcp`, token `{{PDFCRAFT_MCP_BIN}}`): 217 tool buka/inspect/edit PDF (undoable, tersimpan hanya lewat `doc_save`). Path file harus gaya Windows (`C:\...`). Nonaktif otomatis bila exe tidak ditemukan. |
 | **soundcraft** | local (WSL→Windows) | aktif | DAW SoundCraft Windows via WSLInterop (`soundcraft-cli.exe mcp`, token `{{SOUNDCRAFT_MCP_BIN}}`): 17 tool `execute`/`batch` engine command, inspect sesi, import audio, bounce mix. Headless secara default; tool APP_ONLY butuh app dengan control channel. Nonaktif otomatis bila exe tidak ditemukan. |
+| **argus** | local (WSL→Windows) | aktif | Task manager Argus Windows via WSLInterop (`argus.exe --mcp`, token `{{ARGUS_MCP_BIN}}`): 10 tool baca read-only — metrik CPU/memori/disk/network/GPU, proses, riwayat, service, startup item. Syarat: setting *Allow AI clients* aktif dan Argus berjalan. Nonaktif otomatis bila exe tidak ditemukan. Detail: [docs/argus.md](docs/argus.md). |
 | **rust-anything** | local | aktif | Port TypeScript/JavaScript/Python/C/Go/Ruby/Java/dll ke Rust (`{{RUST_ANYTHING_BIN}} mcp` → `lerd/bin/rust-anything`): analyze → bridge → record → port → build → diff → shadow → gate. Sebelumnya bare `rust-anything` → `NotFound`, kini absolute path. Butuh CLI `rust-anything` terinstall. |
 | **context-mode** | local | aktif (live saja) | MCP `ctx_*` untuk kontrol context window. Di template hanya plugin `context-mode`; entri `mcp.context-mode` ditambahkan otomatis oleh OpenCode ke config live (install global `context-mode/server.mjs --agent opencode`), tidak di-render dari template. |
 | **rune-wsl-bridge** | systemd + bat/ps1 | aktif | Desktop Rune (Rust) di Windows → backend WSL `0.0.0.0:4096` fixed port. `opencode.service` systemd dengan PATH lengkap `bun:lerd/bin:mise/shims:local/bin`, `OPENCODE_SERVER_URL` + `OPENCODE_SERVER_PASSWORD` injection via `launch-rune-wsl.bat` / `.ps1` / `install-shortcut.ps1`. Fix race `127.0.0.1:19474` vs `4096`: `service.json` di-lock ke 4096, `WindowStyle=7` Minimized + `launch-rune-wsl-hidden.vbs` (no console). `config/rune-wsl-bridge/` berisi launcher, service, FIND_EXE, zip bundle. OMO Slim core agents tetap jalan dari Desktop karena server layer di WSL 4096. Detail: [docs/rune-wsl-bridge.md](docs/rune-wsl-bridge.md) & `config/rune-wsl-bridge/README.md`. |

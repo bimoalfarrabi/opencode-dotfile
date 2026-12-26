@@ -37,6 +37,14 @@
       ],
       "enabled": true
     },
+    "argus": {
+      "type": "local",
+      "command": [
+        "{{ARGUS_MCP_BIN}}",
+        "--mcp"
+      ],
+      "enabled": true
+    },
     "headroom": {
       "enabled": false,
       "type": "local",
