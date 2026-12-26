@@ -116,7 +116,7 @@ jalankan opencode dengan variabel tersebut dalam lingkupnya. OpenCode meresolve
 opencode-dotfile/
 ├── config/                       # → ~/.config/opencode/ (lokasi logis sama di Linux & Windows)
 │   ├── opencode.json.template    # MCP, providers, agents, plugins (path di-token, key pakai {env:})
-│   ├── AGENTS.md                 # aturan routing context-mode
+│   ├── AGENTS.md                 # aturan routing context-mode + akses Windows dari WSL
 │   ├── oh-my-opencode-slim.json  # preset routing agent/model
 │   ├── tui.json                  # pengaktifan plugin
 │   ├── package.json              # dependensi plugin (opencode-ai, caveman, oh-my-openagent, openrtk)
@@ -290,8 +290,11 @@ WSL2. Setup menyalin wrapper `devmode.cmd` beserta `devmode.ps1` ke
   Windows.
 
 Perintah lain: `status`, `toggle`, `tune-wsl` (untuk `.wslconfig`), `defender`
-(exclusion folder game), dan `wsm` (laporan runtime WSM). Detail, flag, dan
-log: [docs/devmode.md](docs/devmode.md).
+(exclusion folder game), dan `wsm` (laporan runtime WSM). `devmode game` dan
+`status` juga memeriksa kernel pool Windows dan memberi peringatan bila ≥ 4 GB
+(leak WSL2 `wcifs.sys`/`ntfs.sys` yang hanya hilang dengan reboot; lihat
+bagian *Kernel pool leak WSL2* di dokumen). Detail, flag, dan log:
+[docs/devmode.md](docs/devmode.md).
 
 ## Obscura
 

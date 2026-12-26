@@ -248,6 +248,23 @@ function Get-MemInfo {
   }
 }
 
+# Kernel pool (paged + nonpaged). Windows 11 26H2 leaks pool via WSL2 file
+# sharing (wcifs.sys, Plan 9 /mnt) and VHDX I/O (ntfs.sys); `wsl --shutdown`
+# does not free it, only a Windows reboot does. Pool left over from WSL work
+# starves a game of RAM even after the WSL VM is stopped. Threshold for the
+# warning is 4 GB total; a freshly booted machine sits near 1-2 GB.
+$script:PoolWarnMB = 4096
+
+function Get-PoolInfo {
+  try {
+    $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop
+    $paged = [int][math]::Round([uint64]$m.PoolPagedBytes / 1MB)
+    $non   = [int][math]::Round([uint64]$m.PoolNonpagedBytes / 1MB)
+    return [pscustomobject]@{ PagedMB = $paged; NonPagedMB = $non; TotalMB = $paged + $non }
+  }
+  catch { return $null }
+}
+
 # Working set of vmmem / vmmemWSL in MB. 0 means the WSL VM is not running,
 # which is the only locale-independent "WSL is off" signal we have.
 function Get-VmmemMB {
@@ -1221,11 +1238,27 @@ function Invoke-GameMode {
     Write-Log "VM WSL masih memakai $vmmemNow MB" 'warn'
   }
 
+  # Kernel pool leaked by WSL2 survives wsl --shutdown; warn before the game
+  # starts so the user knows a reboot is the only way to get that RAM back.
+  $poolAfter = Get-PoolInfo
+  $poolWarn  = $false
+  if ($poolAfter) {
+    Write-Log ("kernel pool: paged {0} MB + nonpaged {1} MB = {2} MB" -f $poolAfter.PagedMB, $poolAfter.NonPagedMB, $poolAfter.TotalMB)
+    $poolWarn = $poolAfter.TotalMB -ge $script:PoolWarnMB
+    if ($poolWarn) {
+      Write-Log ("kernel pool tinggi ({0} MB) - leak WSL2 wcifs.sys/ntfs.sys; wsl --shutdown tidak membebaskannya, reboot Windows sebelum main" -f $poolAfter.TotalMB) 'warn'
+    }
+  }
+
+  $poolNote = if ($poolWarn) {
+    " Kernel pool {0:N1} GB (leak WSL2) - reboot Windows sebelum main." -f ($poolAfter.TotalMB / 1024)
+  }
+  else { '' }
   $toastBody = if ($vmmemNow -gt 0) {
-    "Lerd berhenti. VM WSL masih jalan ($vmmemNow MB) - distro lain aktif."
+    "Lerd berhenti. VM WSL masih jalan ($vmmemNow MB) - distro lain aktif.$poolNote"
   }
   else {
-    "WSL + Lerd berhenti. RAM bebas $($memAfter.FreeMB) MB ($sign$deltaMB MB)."
+    "WSL + Lerd berhenti. RAM bebas $($memAfter.FreeMB) MB ($sign$deltaMB MB).$poolNote"
   }
   Show-Toast -Title 'Game mode' -Body $toastBody
 
@@ -1680,6 +1713,17 @@ function Invoke-Status {
   $mem = Get-MemInfo
   $pct = if ($mem.TotalMB -gt 0) { [int](100 * $mem.FreeMB / $mem.TotalMB) } else { 0 }
   Write-Host ("  RAM bebas     : {0} MB dari {1} MB ({2}%)" -f $mem.FreeMB, $mem.TotalMB, $pct)
+
+  $pool = Get-PoolInfo
+  if ($pool) {
+    $poolText = "  kernel pool   : {0} MB (paged {1} + nonpaged {2})" -f $pool.TotalMB, $pool.PagedMB, $pool.NonPagedMB
+    if ($pool.TotalMB -ge $script:PoolWarnMB) {
+      Write-Host ($poolText + '  [tinggi - leak WSL2, reboot Windows]') -ForegroundColor Yellow
+    }
+    else {
+      Write-Host $poolText
+    }
+  }
 
   $wslconfig = Join-Path $env:USERPROFILE '.wslconfig'
   if (Test-Path $wslconfig) {

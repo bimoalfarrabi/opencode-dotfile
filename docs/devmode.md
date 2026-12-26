@@ -406,6 +406,58 @@ Invoke-WebRequest http://127.0.0.1:17421/api/settings/resources -Method Post -Bo
 - `idle-shutdown` + `auto-start` sudah terukur di atas: hangat saat login
   itu murah karena idle-shutdown menutup runtime ~10 menit setelah idle.
 
+## Kernel pool leak WSL2 (RAM habis saat game)
+
+Gejala: saat Cyberpunk 2077 dimainkan, RAM hampir penuh walau `devmode game`
+sudah mematikan WSL, Lerd, dan WSM. Penyebabnya bukan service Windows biasa,
+melainkan **kernel pool** (Paged + Nonpaged Pool) yang bocor dan **tidak
+dibebaskan oleh `wsl --shutdown`**; hanya reboot Windows yang mengembalikannya.
+
+Pemicunya bug Windows 11 26H2 (build 26300.x) pada jalur file WSL2:
+
+- `wcifs.sys` (Plan 9/DrvFS): akses `/mnt/c` atau `\\wsl.localhost` bervolume
+  tinggi (enumerasi, scan, salin banyak file) membocorkan tag `FMfn`, `WCri`,
+  `WCsc`, `WCfc`, `FMfc`, `FMwi`, `WCss`, `WCse`. Upstream:
+  `microsoft/WSL#41296`.
+- `ntfs.sys` (block I/O VHDX): tag `NtFC`, `Ntff`, `NtfF`, `File`, `IoNm`,
+  `IoFE`. Upstream: `microsoft/WSL#41644` (lanjutan `#40804`).
+
+Terukur di mesin ini (2026-12-26, build 26300.10253, WSL 3.0.5.0, 32 GB):
+
+- Sebelum 10:24: pool ±3,7 GiB paged + 2,9 GiB nonpaged (sisa episode 19 Des).
+- 10:24–12:18 (WSL sibuk, banyak akses `/mnt/c`): naik ke ±10,1 + 5,9 GiB.
+- `devmode game` ±14:06 mematikan WSL (`vmmemWSL` hilang), tetapi pool tetap
+  ±10,2 + 5,9 GiB ≈ **16 GiB (51% RAM)**.
+- Sesi Cyberpunk 14:10–14:36: peak **98%** (33,4 / 34,1 GB, commit 51,2 / 52,7
+  GB). `Cyberpunk2077.exe` sendiri hanya ±10,8 GB; tidak ada service/proses
+  besar lain di daftar proses.
+- Pool tag teratas saat itu: `FMfn` 3,65 GB, `WCri` 1,36 GB, `WCsc` 0,97 GB,
+  `WCfc` 0,52, `FMfc` 0,48, `FMwi` 0,32, `WCss`/`WCse` 0,16 (keluarga wcifs),
+  ditambah `File`/`IoNm`/`NtFC`/`Ntff` (NTFS/FltMgr).
+
+Fitur **full Hyper-V sudah aktif** di mesin ini (`Microsoft-Hyper-V-All`
+enabled, `vmms` Automatic/berjalan, hypervisor terdeteksi), jadi workaround
+enable-Hyper-V di issue `#41644` sudah terpenuhi dan bukan solusinya; leak
+utama di sini adalah jalur `wcifs.sys`/Plan 9.
+
+Mitigasi:
+
+- Patuhi aturan global OpenCode di `config/AGENTS.md` bagian "Akses Windows
+  dari WSL": jangan enumerasi/I/O massal ke `/mnt/c`; kerja di ext4 WSL.
+- `devmode game` sekarang mencatat pemakaian kernel pool dan memberi
+  peringatan (log + toast) bila total ≥ 4 GB; `devmode status` menampilkan
+  baris `kernel pool`.
+- Peringatan itu tidak memblokir game; jalankan reboot Windows kalau muncul,
+  karena hanya reboot yang membebaskan pool. Setelah reboot normalnya pool
+  ±1–2 GB.
+- Cek cepat:
+
+  ```powershell
+  Get-Counter '\Memory\Pool Paged Bytes','\Memory\Pool Nonpaged Bytes'
+  ```
+
+  atau lewat Argus: `get_history_series` keys `pagedPool`, `nonpagedPool`.
+
 ## Batasan
 
 - Selama game mode, memanggil `lerd` dari sisi Windows mem-bangunkan VM WSL

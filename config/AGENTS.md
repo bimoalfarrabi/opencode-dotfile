@@ -85,6 +85,35 @@ If search returns 0 results, proceed as a fresh session.
 After /clear or /compact: knowledge base and session stats preserved. Use `ctx purge` to start fresh.
 <!-- context-mode:end -->
 
+<!-- windows-access:start -->
+## Akses Windows dari WSL (aturan wajib)
+
+Windows 11 26H2 punya bug WSL2: akses lintas batas WSL↔Windows lewat `/mnt/c`
+(Plan 9/DrvFS, `wcifs.sys`) dan block I/O VHDX (`ntfs.sys`) membocorkan kernel
+pool (tag `FMfn`, `WCri`, `WCsc`, `WCfc`, `NtFC`, …) yang **tidak dibebaskan
+oleh `wsl --shutdown`** — hanya reboot Windows. Di mesin 32 GB ini pernah
+memakan ±16 GiB RAM sebelum game dimulai.
+
+Karena itu, saat bekerja dari WSL/OpenCode:
+
+- **Jangan** menjalankan operasi volume tinggi ke `/mnt/c` atau
+  `\\wsl.localhost`: `find`, `ls -R`, `du`, `grep -r`, `rsync`/`cp -r` besar,
+  indexing, atau build/tool yang menyentuh banyak file Windows.
+- **Jangan** bekerja langsung di repo/checkout yang tinggal di `/mnt/c`.
+  Simpan kerja di filesystem Linux WSL (`~/koding/...`); untuk file Windows,
+  akses per-file atau per-folder kecil yang spesifik.
+- Untuk pindah banyak file, bungkus satu arsip (`tar`) atau salin dulu ke
+  ext4 WSL; jangan enumerasi lintas batas.
+- Interop per-perintah (`powershell.exe`, `cmd.exe`, exe Windows, satu
+  file kecil) tetap aman; yang berisiko adalah I/O file massal lewat `/mnt/c`.
+- Jika sudah banyak akses `/mnt`, cek pool pakai
+  `Get-Counter '\Memory\Pool Paged Bytes','\Memory\Pool Nonpaged Bytes'` atau
+  Argus `get_history_series` keys `pagedPool`/`nonpagedPool`. Bila total
+  paged+nonpaged ≥ 4 GB, sarankan user reboot Windows sebelum main game.
+- Detail, bukti, dan mitigasi: `docs/devmode.md` bagian "Kernel pool leak
+  WSL2".
+<!-- windows-access:end -->
+
 <!-- antislop:start -->
 ## antislop
 
